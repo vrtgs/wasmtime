@@ -1,0 +1,79 @@
+test compile
+set opt_level=none
+target aarch64
+
+function %sabs_diff_i8x16(i8x16, i8x16) -> i8x16 {
+block0(v0: i8x16, v1: i8x16):
+    v2 = sabs_diff v0, v1
+    return v2
+}
+; check: sabd v0.16b, v0.16b, v1.16b
+
+function %uabs_diff_i8x16(i8x16, i8x16) -> i8x16 {
+block0(v0: i8x16, v1: i8x16):
+    v2 = uabs_diff v0, v1
+    return v2
+}
+; check: uabd v0.16b, v0.16b, v1.16b
+
+function %savg_floor_i8x16(i8x16, i8x16) -> i8x16 {
+block0(v0: i8x16, v1: i8x16):
+    v2 = savg_floor v0, v1
+    return v2
+}
+; check: shadd v0.16b, v0.16b, v1.16b
+
+function %uavg_floor_i8x16(i8x16, i8x16) -> i8x16 {
+block0(v0: i8x16, v1: i8x16):
+    v2 = uavg_floor v0, v1
+    return v2
+}
+; check: uhadd v0.16b, v0.16b, v1.16b
+
+function %savg_diff_floor_i8x16(i8x16, i8x16) -> i8x16 {
+block0(v0: i8x16, v1: i8x16):
+    v2 = savg_diff_floor v0, v1
+    return v2
+}
+; check: shsub v0.16b, v0.16b, v1.16b
+
+function %uavg_diff_floor_i8x16(i8x16, i8x16) -> i8x16 {
+block0(v0: i8x16, v1: i8x16):
+    v2 = uavg_diff_floor v0, v1
+    return v2
+}
+; check: uhsub v0.16b, v0.16b, v1.16b
+
+function %savg_round_i8x16(i8x16, i8x16) -> i8x16 {
+block0(v0: i8x16, v1: i8x16):
+    v2 = savg_round v0, v1
+    return v2
+}
+; check: srhadd v0.16b, v0.16b, v1.16b
+
+function %uavg_round_i8x16(i8x16, i8x16) -> i8x16 {
+block0(v0: i8x16, v1: i8x16):
+    v2 = uavg_round v0, v1
+    return v2
+}
+; check: urhadd v0.16b, v0.16b, v1.16b
+
+function %sabs_diff_i64x2(i64x2, i64x2) -> i64x2 {
+block0(v0: i64x2, v1: i64x2):
+    v2 = sabs_diff v0, v1
+    return v2
+}
+; check: cmgt
+; check: sub
+; check: sub
+; check: bsl
+
+function %savg_diff_floor_i64x2(i64x2, i64x2) -> i64x2 {
+block0(v0: i64x2, v1: i64x2):
+    v2 = savg_diff_floor v0, v1
+    return v2
+}
+; check: eor
+; check: sshr
+; check: bic
+; check: sub

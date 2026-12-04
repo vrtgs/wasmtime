@@ -3227,18 +3227,18 @@
 (rule (avg_bin (AvgBinOp.Sub) (ty_supported_vec ty) x y)
       (rv_vsub_vv x y (unmasked) ty))
 
-(rule (avg_half true (ty_supported_vec ty) x)
+(rule (savg_half (ty_supported_vec ty) x)
       (if-let one (u64_to_uimm5 1))
       (rv_vsra_vi x one (unmasked) ty))
 
-(rule (avg_half false (ty_supported_vec ty) x)
+(rule (uavg_half (ty_supported_vec ty) x)
       (if-let one (u64_to_uimm5 1))
       (rv_vsrl_vi x one (unmasked) ty))
 
-(rule (abs_diff (IntCC.SignedLessThan) (ty_supported_vec ty) x y)
+(rule (sabs_diff_reg (ty_supported_vec ty) x y)
       (let ((x VReg x) (y VReg y))
         (rv_vsub_vv (rv_vmax_vv x y (unmasked) ty) (rv_vmin_vv x y (unmasked) ty) (unmasked) ty)))
 
-(rule (abs_diff (IntCC.UnsignedLessThan) (ty_supported_vec ty) x y)
+(rule (uabs_diff_reg (ty_supported_vec ty) x y)
       (let ((x VReg x) (y VReg y))
         (rv_vsub_vv (rv_vmaxu_vv x y (unmasked) ty) (rv_vminu_vv x y (unmasked) ty) (unmasked) ty)))
