@@ -1,0 +1,26 @@
+test compile
+set opt_level=none
+target x86_64
+
+function %savg_floor_i8x16(i8x16, i8x16) -> i8x16 {
+block0(v0: i8x16, v1: i8x16):
+    v2 = savg_floor v0, v1
+    return v2
+}
+; check: pxor
+; check: punpcklbw
+; check: psraw
+; check: punpckhbw
+; check: psraw
+; check: packsswb
+; check: paddb
+
+function %uavg_diff_floor_i64x2(i64x2, i64x2) -> i64x2 {
+block0(v0: i64x2, v1: i64x2):
+    v2 = uavg_diff_floor v0, v1
+    return v2
+}
+; check: pxor
+; check: psrlq
+; check: pandn
+; check: psubq
