@@ -288,6 +288,12 @@
            (x_hi ValueRegs (value_regs_get x_regs 1)))
         (output_pair x_lo x_hi)))
 
+(rule -1 (lower (isplit _ x @ (value_type (fits_in_64 ty))))
+      (if-let half (ty_half_width ty))
+      (let ((lo Reg x)
+            (hi Reg (alu_rr_imm_shift (ALUOp.Lsr) ty lo (imm_shift_from_u8 (ty_bits half)))))
+        (output_pair lo hi)))
+
 ;; Special-case the lowering of an `isplit` of a 128-bit multiply where the
 ;; lower bits of the result are discarded and the operands are sign or zero
 ;; extended. This maps directly to `umulh` and `smulh`.
@@ -307,6 +313,10 @@
 (attr rule iconcat_i128 (tag i128))
 (rule iconcat_i128 (lower (iconcat $I128 lo hi))
       (output (value_regs lo hi)))
+
+(rule -1 (lower (iconcat (fits_in_64 ty) lo @ (value_type half) hi))
+      (if-let shift (lshl_from_u64 ty (ty_bits_u64 half)))
+      (alu_rrr_shift (ALUOp.Orr) ty (extend lo false (ty_bits half) (ty_bits ty)) hi shift))
 
 ;;;; Rules for `scalar_to_vector` ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 
@@ -458,9 +468,30 @@
             (sbc_hi ConsumesFlags (sbc_paired $I64 eor_hi asr_reg)))
        (with_flags subs_lo sbc_hi)))
 
-;;;; Rules for `avg_round` ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+(rule (lower (sabs_diff (lane_fits_in_32 ty) x y))
+      (vec_rrr (VecALUOp.Sabd) x y (vector_size ty)))
 
-(rule (lower (avg_round $I64X2 x y))
+(rule (lower (uabs_diff (lane_fits_in_32 ty) x y))
+      (vec_rrr (VecALUOp.Uabd) x y (vector_size ty)))
+
+(rule (lower (savg_floor (lane_fits_in_32 ty) x y))
+      (vec_rrr (VecALUOp.Shadd) x y (vector_size ty)))
+
+(rule (lower (uavg_floor (lane_fits_in_32 ty) x y))
+      (vec_rrr (VecALUOp.Uhadd) x y (vector_size ty)))
+
+(rule (lower (savg_diff_floor (lane_fits_in_32 ty) x y))
+      (vec_rrr (VecALUOp.Shsub) x y (vector_size ty)))
+
+(rule (lower (uavg_diff_floor (lane_fits_in_32 ty) x y))
+      (vec_rrr (VecALUOp.Uhsub) x y (vector_size ty)))
+
+(rule (lower (savg_round (lane_fits_in_32 ty) x y))
+      (vec_rrr (VecALUOp.Srhadd) x y (vector_size ty)))
+
+;;;; Rules for `uavg_round` ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+
+(rule (lower (uavg_round $I64X2 x y))
       (let ((one Reg (splat_const 1 (VectorSize.Size64x2)))
             (c Reg (orr_vec x y (VectorSize.Size64x2)))
             (c Reg (and_vec c one (VectorSize.Size64x2)))
@@ -469,7 +500,7 @@
             (sum Reg (add_vec x y (VectorSize.Size64x2))))
        (add_vec c sum (VectorSize.Size64x2))))
 
-(rule -1 (lower (avg_round (lane_fits_in_32 ty) x y))
+(rule -1 (lower (uavg_round (lane_fits_in_32 ty) x y))
       (vec_rrr (VecALUOp.Urhadd) x y (vector_size ty)))
 
 ;;;; Rules for `sqmul_round_sat` ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
@@ -2048,6 +2079,14 @@
 
 ;;;; Rules for `bitrev` ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 
+;; RBIT reverses bits within bytes. Wider lanes also reverse their byte order.
+(decl rbit_vec_bytes (Reg) Reg)
+(rule (rbit_vec_bytes x) (vec_misc (VecMisc2.Rbit) x (VectorSize.Size8x16)))
+(rule (lower (bitrev $I8X16 x)) (rbit_vec_bytes x))
+(rule (lower (bitrev $I16X8 x)) (rev16 (rbit_vec_bytes x) (VectorSize.Size8x16)))
+(rule (lower (bitrev $I32X4 x)) (rev32 (rbit_vec_bytes x) (VectorSize.Size8x16)))
+(rule (lower (bitrev $I64X2 x)) (rev64 (rbit_vec_bytes x) (VectorSize.Size8x16)))
+
 ;; Reversing an 8-bit value with a 32-bit bitrev instruction will place
 ;; the reversed result in the highest 8 bits, so we need to shift them down into
 ;; place.
@@ -2066,10 +2105,28 @@
             (hi_rev Reg (rbit $I64 (value_regs_get val 1))))
         (value_regs hi_rev lo_rev)))
 
-(rule -1 (lower (bitrev ty x))
+(rule -1 (lower (bitrev (ty_int ty) x))
       (rbit ty x))
 
 ;;;; Rules for `clz` ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+
+(rule (lower (clz $I8X16 x)) (vec_misc (VecMisc2.Clz) x (VectorSize.Size8x16)))
+(rule (lower (clz $I16X8 x)) (vec_misc (VecMisc2.Clz) x (VectorSize.Size16x8)))
+(rule (lower (clz $I32X4 x)) (vec_misc (VecMisc2.Clz) x (VectorSize.Size32x4)))
+
+;; NEON CLZ counts at most 32 bits per lane. A 64-bit lane starts with the
+;; count from its upper word. If that word is zero, its count is 32, and we
+;; add the lower word's count. For an all-zero lane the two counts sum to 64.
+(decl clz64x2 (Reg) Reg)
+(rule (clz64x2 x)
+      (let ((size VectorSize (VectorSize.Size64x2))
+            (counts Reg (vec_misc (VecMisc2.Clz) x (VectorSize.Size32x4)))
+            (high Reg (ushr_vec_imm counts 32 size))
+            (low Reg (ushr_vec_imm (ushl_vec_imm counts 32 size) 32 size))
+            (mask Reg (vec_misc (VecMisc2.Cmeq0) (ushr_vec_imm x 32 size) size)))
+        (add_vec high (and_vec mask low size) size)))
+(rule (lower (clz $I64X2 x)) (clz64x2 x))
+
 (attr rule clz_8 (veri priority))
 (rule clz_8 (lower (clz $I8 x))
       (sub_imm $I32 (a64_clz $I32 (put_in_reg_zext32 x)) (u8_into_imm12 24)))
@@ -2081,7 +2138,7 @@
 (rule (lower (clz $I128 x))
       (lower_clz128 x))
 
-(rule clz_32_64 -1 (lower (clz ty x))
+(rule clz_32_64 -1 (lower (clz (ty_int ty) x))
       (a64_clz ty x))
 
 ;; clz hi_clz, hi
@@ -2119,6 +2176,21 @@
       (a64_clz ty (rbit ty x)))
 
 ;;;; Rules for `cls` ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+
+(rule (lower (cls $I8X16 x)) (vec_misc (VecMisc2.Cls) x (VectorSize.Size8x16)))
+(rule (lower (cls $I16X8 x)) (vec_misc (VecMisc2.Cls) x (VectorSize.Size16x8)))
+(rule (lower (cls $I32X4 x)) (vec_misc (VecMisc2.Cls) x (VectorSize.Size32x4)))
+
+;; An arithmetic shift by 63 broadcasts the sign. XOR leaves nonnegative lanes
+;; as they are and complements negative lanes, mapping their leading sign
+;; bits to zeros. Subtract one from CLZ to exclude the sign bit itself.
+(rule (lower (cls $I64X2 x))
+      (let ((size VectorSize (VectorSize.Size64x2))
+            (x Reg x)
+            (sign Reg (sshr_vec_imm x 63 size))
+            (count Reg (clz64x2 (eor_vec x sign size))))
+        (sub_vec count (splat_const 1 size) size)))
+
 (attr rule cls_8 (veri priority))
 (rule cls_8 (lower (cls $I8 x))
       (sub_imm $I32 (a64_cls $I32 (put_in_reg_sext32 x)) (u8_into_imm12 24)))
@@ -2150,7 +2222,7 @@
                            (csel (Cond.Eq) lo_sign_bits (zero_reg)))))
         (value_regs (add $I64 maybe_lo hi_cls) (imm $I64 (ImmExtend.Zero) 0))))
 
-(rule cls_32_64 -1 (lower (cls ty x))
+(rule cls_32_64 -1 (lower (cls (ty_int ty) x))
       (a64_cls ty x))
 
 ;;;; Rules for `bswap` ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
@@ -2230,6 +2302,17 @@
 (attr rule popcnt_8x16 (tag vector))
 (rule popcnt_8x16 (lower (popcnt $I8X16 x))
       (vec_cnt x (VectorSize.Size8x16)))
+
+;; CNT produces one count per byte. UADDLP adds adjacent counts while
+;; widening them, so each stage doubles the number of input bits represented
+;; by a result lane: 8 to 16, then 32, then 64.
+(rule (lower (popcnt $I16X8 x))
+      (uaddlp8 (vec_cnt x (VectorSize.Size8x16))))
+(rule (lower (popcnt $I32X4 x))
+      (uaddlp16 (uaddlp8 (vec_cnt x (VectorSize.Size8x16)))))
+(rule (lower (popcnt $I64X2 x))
+      (uaddlp32 (uaddlp16 (uaddlp8 (vec_cnt x (VectorSize.Size8x16))))))
+
 
 ;;;; Rules for `bitselect` ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 
@@ -3619,6 +3702,16 @@
 (attr load_ext_name (tag TODO))
 (attr get_exception_handler_address (tag TODO))
 
+;; These shared SIMD helpers can also be expanded as roots by VeriISLE.
+(attr lower_avg_floor (tag TODO))
+(attr lower_avg_diff_floor (tag TODO))
+(attr lower_avg_round (tag TODO))
+(attr avg_bin (tag TODO))
+(attr savg_half (tag TODO))
+(attr uavg_half (tag TODO))
+(attr sabs_diff_reg (tag TODO))
+(attr uabs_diff_reg (tag TODO))
+
 ;; Multiplication, division, and remainder are slow for bitvector reasoning
 (attr rule imul_base_case (tag slow))
 (attr rule iadd_imul_right (tag slow))
@@ -3644,3 +3737,41 @@
 (attr rule sdiv_safe_divisor_fits_in_32 (tag solver_z3))
 (attr rule sdiv_safe_divisor_i64 (tag solver_z3))
 (attr fsub (tag solver_z3))
+
+;;;; Integer averages and absolute differences ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+
+(rule (avg_bin (AvgBinOp.And) (ty_vec128 ty) x y)
+      (and_vec x y (vector_size ty)))
+
+(rule (avg_bin (AvgBinOp.AndNot) (ty_vec128 ty) x y)
+      (bic_vec x y (vector_size ty)))
+
+(rule (avg_bin (AvgBinOp.Or) (ty_vec128 ty) x y)
+      (orr_vec x y (vector_size ty)))
+
+(rule (avg_bin (AvgBinOp.Xor) (ty_vec128 ty) x y)
+      (eor_vec x y (vector_size ty)))
+
+(rule (avg_bin (AvgBinOp.Add) (ty_vec128 ty) x y)
+      (add_vec x y (vector_size ty)))
+
+(rule (avg_bin (AvgBinOp.Sub) (ty_vec128 ty) x y)
+      (sub_vec x y (vector_size ty)))
+
+(rule (savg_half (ty_vec128 ty) x)
+      (sshr_vec_imm x 1 (vector_size ty)))
+
+(rule (uavg_half (ty_vec128 ty) x)
+      (ushr_vec_imm x 1 (vector_size ty)))
+
+(rule (sabs_diff_reg $I64X2 x y)
+      (abs_diff64 (VecALUOp.Cmgt) x y))
+
+(rule (uabs_diff_reg $I64X2 x y)
+      (abs_diff64 (VecALUOp.Cmhi) x y))
+
+(decl abs_diff64 (VecALUOp Value Value) Reg)
+(rule (abs_diff64 cmp x y)
+      (let ((sz VectorSize (VectorSize.Size64x2))
+            (mask Reg (vec_rrr cmp y x sz)))
+        (bsl $I64X2 mask (sub_vec y x sz) (sub_vec x y sz))))

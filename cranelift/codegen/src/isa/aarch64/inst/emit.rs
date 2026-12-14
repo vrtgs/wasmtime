@@ -522,7 +522,7 @@ fn enc_vec_rr_pair(bits_12_16: u32, rd: Writable<Reg>, rn: Reg) -> u32 {
 
 fn enc_vec_rr_pair_long(u: u32, enc_size: u32, rd: Writable<Reg>, rn: Reg) -> u32 {
     debug_assert_eq!(u & 0b1, u);
-    debug_assert_eq!(enc_size & 0b1, enc_size);
+    debug_assert!(enc_size < 3);
 
     0b0_1_0_01110_00_10000_00_0_10_10_00000_00000
         | u << 29
@@ -2390,6 +2390,9 @@ impl MachInstEmit for Inst {
                     VecMisc2::Not => (0b1, 0b00101, 0b00),
                     VecMisc2::Neg => (0b1, 0b01011, enc_size),
                     VecMisc2::Abs => (0b0, 0b01011, enc_size),
+                    VecMisc2::Clz => (0b1, 0b00100, enc_size),
+                    VecMisc2::Cls => (0b0, 0b00100, enc_size),
+                    VecMisc2::Rbit => (0b1, 0b00101, 0b01),
                     VecMisc2::Fabs => {
                         debug_assert!(
                             size == VectorSize::Size32x2
@@ -3123,6 +3126,7 @@ impl MachInstEmit for Inst {
                     VecRRPairLongOp::Uaddlp8 => (0b1, 0b0),
                     VecRRPairLongOp::Saddlp16 => (0b0, 0b1),
                     VecRRPairLongOp::Uaddlp16 => (0b1, 0b1),
+                    VecRRPairLongOp::Uaddlp32 => (0b1, 0b10),
                 };
 
                 sink.put4(enc_vec_rr_pair_long(u, size, rd, rn));
@@ -3200,6 +3204,34 @@ impl MachInstEmit for Inst {
                         debug_assert_ne!(size, VectorSize::Size64x2);
 
                         (0b000_01110_00_1 | enc_size << 1, 0b011001)
+                    }
+                    VecALUOp::Sabd => {
+                        debug_assert_ne!(size, VectorSize::Size64x2);
+                        (0b000_01110_00_1 | enc_size << 1, 0b011101)
+                    }
+                    VecALUOp::Uabd => {
+                        debug_assert_ne!(size, VectorSize::Size64x2);
+                        (0b001_01110_00_1 | enc_size << 1, 0b011101)
+                    }
+                    VecALUOp::Shadd => {
+                        debug_assert_ne!(size, VectorSize::Size64x2);
+                        (0b000_01110_00_1 | enc_size << 1, 0b000001)
+                    }
+                    VecALUOp::Uhadd => {
+                        debug_assert_ne!(size, VectorSize::Size64x2);
+                        (0b001_01110_00_1 | enc_size << 1, 0b000001)
+                    }
+                    VecALUOp::Shsub => {
+                        debug_assert_ne!(size, VectorSize::Size64x2);
+                        (0b000_01110_00_1 | enc_size << 1, 0b001001)
+                    }
+                    VecALUOp::Uhsub => {
+                        debug_assert_ne!(size, VectorSize::Size64x2);
+                        (0b001_01110_00_1 | enc_size << 1, 0b001001)
+                    }
+                    VecALUOp::Srhadd => {
+                        debug_assert_ne!(size, VectorSize::Size64x2);
+                        (0b000_01110_00_1 | enc_size << 1, 0b000101)
                     }
                     VecALUOp::Urhadd => {
                         debug_assert_ne!(size, VectorSize::Size64x2);
