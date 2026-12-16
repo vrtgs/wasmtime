@@ -2353,7 +2353,7 @@ async fn guest_exceptions_are_replayed() -> Result<()> {
         // second one pending.
         let err = throw.call(&mut store, 7).unwrap_err();
         assert!(err.is::<ThrownException>());
-        let exn = store.take_pending_exception().unwrap();
+        let exn = store.take_pending_exception()?.unwrap();
         assert_eq!(exn.field(&store, 0)?.unwrap_i32(), 7);
         assert!(
             throw
@@ -2517,7 +2517,7 @@ fn host_allocation_of_gc_objects_poisons_the_recording() -> Result<()> {
             StorageType::ValType(ValType::I32),
         )],
     )?;
-    let pre = StructRefPre::new(&mut store, ty);
+    let pre = StructRefPre::new(&mut store, ty)?;
     assert!(StructRef::new(&mut store, &pre, &[Val::I32(1)]).is_err());
     let err = store.finish_recording().err().unwrap().to_string();
     assert!(err.contains("host allocation of GC objects"), "{err}");
@@ -2889,7 +2889,7 @@ mod wasi {
 
     #[tokio::test(flavor = "multi_thread")]
     async fn p1_stdout_and_stderr() -> Result<()> {
-        let recorded = record_p1(P2_CLI_HELLO_STDOUT, &["hello"]).await?;
+        let recorded = record_p1(P1_CLI_HELLO_STDOUT, &["hello"]).await?;
         assert_eq!(recorded.stdout, b"hello, world\n");
         assert_eq!(recorded.stderr, b"hello, world\n");
         let writes = check_replay(&recorded).await?;
@@ -2930,8 +2930,12 @@ mod wasi {
 
     #[tokio::test(flavor = "multi_thread")]
     async fn p2_many_writes() -> Result<()> {
-        let recorded =
-            record_p2(P1_CLI_MUCH_STDOUT_COMPONENT, &["much", "abc", "50"], false).await?;
+        let recorded = record_p2(
+            P2ADAPTED_CLI_MUCH_STDOUT_COMPONENT,
+            &["much", "abc", "50"],
+            false,
+        )
+        .await?;
         assert_eq!(recorded.stdout, "abc".repeat(50).as_bytes());
         let writes = check_replay(&recorded).await?;
         assert_eq!(writes, vec![output(STDOUT, "abc"); 50]);

@@ -1348,6 +1348,30 @@ where
         Opcode::IaddPairwise => {
             assign(binary_pairwise(arg(0), arg(1), ctrl_ty, DataValueExt::add)?)
         }
+        Opcode::SminPairwise => assign(binary_pairwise(
+            arg(0),
+            arg(1),
+            ctrl_ty,
+            DataValueExt::smin,
+        )?),
+        Opcode::UminPairwise => assign(binary_pairwise(
+            arg(0),
+            arg(1),
+            ctrl_ty,
+            DataValueExt::umin,
+        )?),
+        Opcode::SmaxPairwise => assign(binary_pairwise(
+            arg(0),
+            arg(1),
+            ctrl_ty,
+            DataValueExt::smax,
+        )?),
+        Opcode::UmaxPairwise => assign(binary_pairwise(
+            arg(0),
+            arg(1),
+            ctrl_ty,
+            DataValueExt::umax,
+        )?),
         Opcode::ExtractVector => {
             unimplemented!("ExtractVector not supported");
         }

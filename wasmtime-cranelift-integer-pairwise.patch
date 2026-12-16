@@ -1,0 +1,783 @@
+diff --git a/cranelift/codegen/meta/src/shared/instructions.rs b/cranelift/codegen/meta/src/shared/instructions.rs
+index 1fcac42..be49082 100644
+--- a/cranelift/codegen/meta/src/shared/instructions.rs
++++ b/cranelift/codegen/meta/src/shared/instructions.rs
+@@ -2978,26 +2978,42 @@ pub(crate) fn define(
+         .operands_out(&[Operand::new("a", &I8or16or32xN.merge_lanes())]),
+     );
+ 
+-    ig.push(
+-        Inst::new(
+-            "iadd_pairwise",
+-            r#"
+-        Does lane-wise integer pairwise addition on two operands, putting the
+-        combined results into a single vector result. Here a pair refers to adjacent
+-        lanes in a vector, i.e. i*2 + (i*2+1) for i == num_lanes/2. The first operand
+-        pairwise add results will make up the low half of the resulting vector while
+-        the second operand pairwise add results will make up the upper half of the
+-        resulting vector.
+-            "#,
+-            &formats.binary,
+-        )
+-        .operands_in(&[
+-            Operand::new("x", I8or16or32xN),
+-            Operand::new("y", I8or16or32xN),
+-        ])
+-        .operands_out(&[Operand::new("a", I8or16or32xN)]),
++    let I8or16or32or64xN = &TypeVar::new(
++        "I8or16or32or64xN",
++        "A SIMD vector type containing integer lanes 8, 16, 32, or 64 bits wide.",
++        TypeSetBuilder::new()
++            .ints(8..64)
++            .simd_lanes(2..16)
++            .dynamic_simd_lanes(2..16)
++            .includes_scalars(false)
++            .build(),
+     );
+ 
++    for (name, operation) in [
++        ("iadd_pairwise", "wrapping sum"),
++        ("smin_pairwise", "signed minimum"),
++        ("umin_pairwise", "unsigned minimum"),
++        ("smax_pairwise", "signed maximum"),
++        ("umax_pairwise", "unsigned maximum"),
++    ] {
++        ig.push(
++            Inst::new(
++                name,
++                &format!(
++                    "Computes the {operation} of each adjacent pair of lanes. \
++                     Results from `x` occupy the low-numbered lanes of the result, \
++                     followed by the results from `y`."
++                ),
++                &formats.binary,
++            )
++            .operands_in(&[
++                Operand::new("x", I8or16or32or64xN),
++                Operand::new("y", I8or16or32or64xN),
++            ])
++            .operands_out(&[Operand::new("a", I8or16or32or64xN)]),
++        );
++    }
++
+     let I8x16 = &TypeVar::new(
+         "I8x16",
+         "A SIMD vector type consisting of 16 lanes of 8-bit integers",
+diff --git a/cranelift/codegen/src/isa/aarch64/inst.isle b/cranelift/codegen/src/isa/aarch64/inst.isle
+index 8c79e21..7b799e3 100644
+--- a/cranelift/codegen/src/isa/aarch64/inst.isle
++++ b/cranelift/codegen/src/isa/aarch64/inst.isle
+@@ -1917,6 +1917,12 @@
+     (Orn)
+     ;; Bitwise exclusive or
+     (Eor)
++    ;; Signed minimum pairwise
++    (Sminp)
++    ;; Unsigned minimum pairwise
++    (Uminp)
++    ;; Signed maximum pairwise
++    (Smaxp)
+     ;; Unsigned maximum pairwise
+     (Umaxp)
+     ;; Add
+diff --git a/cranelift/codegen/src/isa/aarch64/inst/emit.rs b/cranelift/codegen/src/isa/aarch64/inst/emit.rs
+index e377d23..f5127e6 100644
+--- a/cranelift/codegen/src/isa/aarch64/inst/emit.rs
++++ b/cranelift/codegen/src/isa/aarch64/inst/emit.rs
+@@ -3168,6 +3168,21 @@ impl MachInstEmit for Inst {
+                     VecALUOp::Orr => (0b000_01110_10_1, 0b000111),
+                     VecALUOp::Orn => (0b000_01110_11_1, 0b000111),
+                     VecALUOp::Eor => (0b001_01110_00_1, 0b000111),
++                    VecALUOp::Sminp => {
++                        debug_assert_ne!(size, VectorSize::Size64x2);
++
++                        (0b000_01110_00_1 | enc_size << 1, 0b101011)
++                    }
++                    VecALUOp::Uminp => {
++                        debug_assert_ne!(size, VectorSize::Size64x2);
++
++                        (0b001_01110_00_1 | enc_size << 1, 0b101011)
++                    }
++                    VecALUOp::Smaxp => {
++                        debug_assert_ne!(size, VectorSize::Size64x2);
++
++                        (0b000_01110_00_1 | enc_size << 1, 0b101001)
++                    }
+                     VecALUOp::Umaxp => {
+                         debug_assert_ne!(size, VectorSize::Size64x2);
+ 
+diff --git a/cranelift/codegen/src/isa/aarch64/inst/mod.rs b/cranelift/codegen/src/isa/aarch64/inst/mod.rs
+index 6a5fa1f..7b54c9d 100644
+--- a/cranelift/codegen/src/isa/aarch64/inst/mod.rs
++++ b/cranelift/codegen/src/isa/aarch64/inst/mod.rs
+@@ -2516,6 +2516,9 @@ impl Inst {
+                     VecALUOp::Fcmeq => ("fcmeq", size),
+                     VecALUOp::Fcmgt => ("fcmgt", size),
+                     VecALUOp::Fcmge => ("fcmge", size),
++                    VecALUOp::Sminp => ("sminp", size),
++                    VecALUOp::Uminp => ("uminp", size),
++                    VecALUOp::Smaxp => ("smaxp", size),
+                     VecALUOp::Umaxp => ("umaxp", size),
+                     VecALUOp::Add => ("add", size),
+                     VecALUOp::Sub => ("sub", size),
+diff --git a/cranelift/codegen/src/isa/aarch64/lower.isle b/cranelift/codegen/src/isa/aarch64/lower.isle
+index 6099d0f..6780fdb 100644
+--- a/cranelift/codegen/src/isa/aarch64/lower.isle
++++ b/cranelift/codegen/src/isa/aarch64/lower.isle
+@@ -390,6 +390,41 @@
+ (rule -1 (lower (iadd_pairwise ty x y))
+       (addp x y (vector_size ty)))
+ 
++;; Integer pairwise minima and maxima.
++(decl pairwise_minmax64 (VecALUOp bool Reg Reg) Reg)
++(rule (pairwise_minmax64 cmp minimum x y)
++      (let ((size VectorSize (VectorSize.Size64x2))
++            (even Reg (vec_uzp1 x y size))
++            (odd Reg (vec_uzp2 x y size))
++            (mask Reg (vec_rrr cmp even odd size)))
++        (pairwise_minmax_select minimum mask even odd)))
++
++(decl pairwise_minmax_select (bool Reg Reg Reg) Reg)
++(rule (pairwise_minmax_select true mask even odd)
++      (bsl $I64X2 mask odd even))
++(rule (pairwise_minmax_select false mask even odd)
++      (bsl $I64X2 mask even odd))
++
++(rule (lower (smin_pairwise ty @ (not_i64x2) x y))
++      (vec_rrr (VecALUOp.Sminp) x y (vector_size ty)))
++(rule 1 (lower (smin_pairwise $I64X2 x y))
++      (pairwise_minmax64 (VecALUOp.Cmgt) true x y))
++
++(rule (lower (umin_pairwise ty @ (not_i64x2) x y))
++      (vec_rrr (VecALUOp.Uminp) x y (vector_size ty)))
++(rule 1 (lower (umin_pairwise $I64X2 x y))
++      (pairwise_minmax64 (VecALUOp.Cmhi) true x y))
++
++(rule (lower (smax_pairwise ty @ (not_i64x2) x y))
++      (vec_rrr (VecALUOp.Smaxp) x y (vector_size ty)))
++(rule 1 (lower (smax_pairwise $I64X2 x y))
++      (pairwise_minmax64 (VecALUOp.Cmgt) false x y))
++
++(rule (lower (umax_pairwise ty @ (not_i64x2) x y))
++      (vec_rrr (VecALUOp.Umaxp) x y (vector_size ty)))
++(rule 1 (lower (umax_pairwise $I64X2 x y))
++      (pairwise_minmax64 (VecALUOp.Cmhi) false x y))
++
+ ;; With FEAT_DotProd, fold the exact-i32 dot-product tree that
+ ;; `i32x4.relaxed_dot_i8x16_i7x16_add_s` decomposes into (there is no dot CLIF
+ ;; opcode) back into a single `sdot`. `sdot` accumulates the four signed `i8 *
+diff --git a/cranelift/codegen/src/isa/pulley_shared/lower.isle b/cranelift/codegen/src/isa/pulley_shared/lower.isle
+index 8c8f057..a0ba264 100644
+--- a/cranelift/codegen/src/isa/pulley_shared/lower.isle
++++ b/cranelift/codegen/src/isa/pulley_shared/lower.isle
+@@ -334,6 +334,39 @@
+ (rule (lower (iadd_pairwise $I16X8 a b)) (pulley_vaddpairwisei16x8_s a b))
+ (rule (lower (iadd_pairwise $I32X4 a b)) (pulley_vaddpairwisei32x4_s a b))
+ 
++;; Shuffle even or odd lanes out of x followed by y.
++(decl pure pairwise_mask (Type bool) u128)
++(rule (pairwise_mask $I8X16 false) 0x1e1c1a18161412100e0c0a0806040200)
++(rule (pairwise_mask $I8X16 true) 0x1f1d1b19171513110f0d0b0907050301)
++(rule (pairwise_mask $I16X8 false) 0x1d1c1918151411100d0c090805040100)
++(rule (pairwise_mask $I16X8 true) 0x1f1e1b1a171613120f0e0b0a07060302)
++(rule (pairwise_mask $I32X4 false) 0x1b1a1918131211100b0a090803020100)
++(rule (pairwise_mask $I32X4 true) 0x1f1e1d1c171615140f0e0d0c07060504)
++(rule (pairwise_mask $I64X2 false) 0x17161514131211100706050403020100)
++(rule (pairwise_mask $I64X2 true) 0x1f1e1d1c1b1a19180f0e0d0c0b0a0908)
++
++(decl pairwise_lanes (Type VReg VReg bool) VReg)
++(rule (pairwise_lanes ty x y odd)
++      (pulley_vshuffle x y (pairwise_mask ty odd)))
++
++(rule (lower (iadd_pairwise ty @ $I8X16 x y))
++      (pulley_vaddi8x16 (pairwise_lanes ty x y false) (pairwise_lanes ty x y true)))
++
++(rule (lower (iadd_pairwise ty @ $I64X2 x y))
++      (pulley_vaddi64x2 (pairwise_lanes ty x y false) (pairwise_lanes ty x y true)))
++
++(rule (lower (smin_pairwise (ty_vec128 ty) x y))
++      (lower_vsmin ty (pairwise_lanes ty x y false) (pairwise_lanes ty x y true)))
++
++(rule (lower (umin_pairwise (ty_vec128 ty) x y))
++      (lower_vumin ty (pairwise_lanes ty x y false) (pairwise_lanes ty x y true)))
++
++(rule (lower (smax_pairwise (ty_vec128 ty) x y))
++      (lower_vsmax ty (pairwise_lanes ty x y false) (pairwise_lanes ty x y true)))
++
++(rule (lower (umax_pairwise (ty_vec128 ty) x y))
++      (lower_vumax ty (pairwise_lanes ty x y false) (pairwise_lanes ty x y true)))
++
+ ;;;; Rules for `isub` ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+ 
+ (rule 0 (lower (isub (ty_int (fits_in_32 _)) a b)) (pulley_xsub32 a b))
+@@ -674,36 +707,60 @@
+ (rule 0 (lower (umin (fits_in_32 _) a b))
+   (pulley_xmin32_u (zext32 a) (zext32 b)))
+ (rule 1 (lower (umin $I64 a b)) (pulley_xmin64_u a b))
+-(rule 1 (lower (umin $I8X16 a b)) (pulley_vmin8x16_u a b))
+-(rule 1 (lower (umin $I16X8 a b)) (pulley_vmin16x8_u a b))
+-(rule 1 (lower (umin $I32X4 a b)) (pulley_vmin32x4_u a b))
++(rule 2 (lower (umin (ty_vec128 ty) a b))
++      (lower_vumin ty a b))
++
++(decl lower_vumin (Type VReg VReg) VReg)
++(rule (lower_vumin $I8X16 a b) (pulley_vmin8x16_u a b))
++(rule (lower_vumin $I16X8 a b) (pulley_vmin16x8_u a b))
++(rule (lower_vumin $I32X4 a b) (pulley_vmin32x4_u a b))
++(rule (lower_vumin $I64X2 a b)
++      (pulley_vbitselect128 (pulley_vult64x2 a b) a b))
+ 
+ ;;;; Rules for `smin` ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+ 
+ (rule 0 (lower (smin (fits_in_32 _) a b))
+   (pulley_xmin32_s (sext32 a) (sext32 b)))
+ (rule 1 (lower (smin $I64 a b)) (pulley_xmin64_s a b))
+-(rule 1 (lower (smin $I8X16 a b)) (pulley_vmin8x16_s a b))
+-(rule 1 (lower (smin $I16X8 a b)) (pulley_vmin16x8_s a b))
+-(rule 1 (lower (smin $I32X4 a b)) (pulley_vmin32x4_s a b))
++(rule 2 (lower (smin (ty_vec128 ty) a b))
++      (lower_vsmin ty a b))
++
++(decl lower_vsmin (Type VReg VReg) VReg)
++(rule (lower_vsmin $I8X16 a b) (pulley_vmin8x16_s a b))
++(rule (lower_vsmin $I16X8 a b) (pulley_vmin16x8_s a b))
++(rule (lower_vsmin $I32X4 a b) (pulley_vmin32x4_s a b))
++(rule (lower_vsmin $I64X2 a b)
++      (pulley_vbitselect128 (pulley_vslt64x2 a b) a b))
+ 
+ ;;;; Rules for `umax` ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+ 
+ (rule 0 (lower (umax (fits_in_32 _) a b))
+   (pulley_xmax32_u (zext32 a) (zext32 b)))
+ (rule 1 (lower (umax $I64 a b)) (pulley_xmax64_u a b))
+-(rule 1 (lower (umax $I8X16 a b)) (pulley_vmax8x16_u a b))
+-(rule 1 (lower (umax $I16X8 a b)) (pulley_vmax16x8_u a b))
+-(rule 1 (lower (umax $I32X4 a b)) (pulley_vmax32x4_u a b))
++(rule 2 (lower (umax (ty_vec128 ty) a b))
++      (lower_vumax ty a b))
++
++(decl lower_vumax (Type VReg VReg) VReg)
++(rule (lower_vumax $I8X16 a b) (pulley_vmax8x16_u a b))
++(rule (lower_vumax $I16X8 a b) (pulley_vmax16x8_u a b))
++(rule (lower_vumax $I32X4 a b) (pulley_vmax32x4_u a b))
++(rule (lower_vumax $I64X2 a b)
++      (pulley_vbitselect128 (pulley_vult64x2 b a) a b))
+ 
+ ;;;; Rules for `smax` ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+ 
+ (rule 0 (lower (smax (fits_in_32 _) a b))
+   (pulley_xmax32_s (sext32 a) (sext32 b)))
+ (rule 1 (lower (smax $I64 a b)) (pulley_xmax64_s a b))
+-(rule 1 (lower (smax $I8X16 a b)) (pulley_vmax8x16_s a b))
+-(rule 1 (lower (smax $I16X8 a b)) (pulley_vmax16x8_s a b))
+-(rule 1 (lower (smax $I32X4 a b)) (pulley_vmax32x4_s a b))
++(rule 2 (lower (smax (ty_vec128 ty) a b))
++      (lower_vsmax ty a b))
++
++(decl lower_vsmax (Type VReg VReg) VReg)
++(rule (lower_vsmax $I8X16 a b) (pulley_vmax8x16_s a b))
++(rule (lower_vsmax $I16X8 a b) (pulley_vmax16x8_s a b))
++(rule (lower_vsmax $I32X4 a b) (pulley_vmax32x4_s a b))
++(rule (lower_vsmax $I64X2 a b)
++      (pulley_vbitselect128 (pulley_vslt64x2 b a) a b))
+ 
+ ;;;; Rules for `bmask` ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+ 
+diff --git a/cranelift/codegen/src/isa/riscv64/lower.isle b/cranelift/codegen/src/isa/riscv64/lower.isle
+index 1d325bf..9b30d6f 100644
+--- a/cranelift/codegen/src/isa/riscv64/lower.isle
++++ b/cranelift/codegen/src/isa/riscv64/lower.isle
+@@ -3158,18 +3158,38 @@
+ ;; However V8 does something better. They use 2 vcompresses using LMUL2, that means
+ ;; that they can do the whole thing in 3 instructions (2 vcompress + vadd). We don't
+ ;; support LMUL > 1, so we can't do that.
++(decl pairwise_lanes (Type VReg VReg u64) VReg)
++(rule (pairwise_lanes ty x y bits)
++      (if-let half_size (u64_to_uimm5 (u64_checked_div (ty_lane_count ty) 2)))
++      (let ((mask VReg (gen_vec_mask bits))
++            (lo VReg (rv_vcompress_vm x mask ty))
++            (hi VReg (rv_vcompress_vm y mask ty)))
++        (rv_vslideup_vvi lo hi half_size (unmasked) ty)))
++
+ (rule (lower (iadd_pairwise (ty_supported_vec ty) x y))
+-  (if-let half_size (u64_to_uimm5 (u64_checked_div (ty_lane_count ty) 2)))
+-  (let ((odd_mask  VReg (gen_vec_mask 0x5555555555555555))
+-        (lhs_lo VReg (rv_vcompress_vm x odd_mask ty))
+-        (lhs_hi VReg (rv_vcompress_vm y odd_mask ty))
+-        (lhs VReg (rv_vslideup_vvi lhs_lo lhs_hi half_size (unmasked) ty))
+-
+-        (even_mask VReg (gen_vec_mask 0xAAAAAAAAAAAAAAAA))
+-        (rhs_lo VReg (rv_vcompress_vm x even_mask ty))
+-        (rhs_hi VReg (rv_vcompress_vm y even_mask ty))
+-        (rhs VReg (rv_vslideup_vvi rhs_lo rhs_hi half_size (unmasked) ty)))
+-    (rv_vadd_vv lhs rhs (unmasked) ty)))
++      (rv_vadd_vv (pairwise_lanes ty x y 0x5555555555555555)
++              (pairwise_lanes ty x y 0xAAAAAAAAAAAAAAAA)
++              (unmasked) ty))
++
++(rule (lower (smin_pairwise (ty_supported_vec ty) x y))
++      (rv_vmin_vv (pairwise_lanes ty x y 0x5555555555555555)
++              (pairwise_lanes ty x y 0xAAAAAAAAAAAAAAAA)
++              (unmasked) ty))
++
++(rule (lower (umin_pairwise (ty_supported_vec ty) x y))
++      (rv_vminu_vv (pairwise_lanes ty x y 0x5555555555555555)
++              (pairwise_lanes ty x y 0xAAAAAAAAAAAAAAAA)
++              (unmasked) ty))
++
++(rule (lower (smax_pairwise (ty_supported_vec ty) x y))
++      (rv_vmax_vv (pairwise_lanes ty x y 0x5555555555555555)
++              (pairwise_lanes ty x y 0xAAAAAAAAAAAAAAAA)
++              (unmasked) ty))
++
++(rule (lower (umax_pairwise (ty_supported_vec ty) x y))
++      (rv_vmaxu_vv (pairwise_lanes ty x y 0x5555555555555555)
++              (pairwise_lanes ty x y 0xAAAAAAAAAAAAAAAA)
++              (unmasked) ty))
+ 
+ ;;;; Rules for `avg_round` ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+ 
+diff --git a/cranelift/codegen/src/isa/s390x/lower.isle b/cranelift/codegen/src/isa/s390x/lower.isle
+index 57846f7..3928abc 100644
+--- a/cranelift/codegen/src/isa/s390x/lower.isle
++++ b/cranelift/codegen/src/isa/s390x/lower.isle
+@@ -167,6 +167,33 @@
+                              (vec_add ty x (vec_lshr_by_byte x size))
+                              (vec_add ty y (vec_lshr_by_byte y size)))))
+ 
++(rule 2 (lower (iadd_pairwise $I64X2 x y))
++      (vec_add $I64X2 (vec_merge_low_lane_order $I64X2 x y)
++                      (vec_merge_high_lane_order $I64X2 x y)))
++
++;; Pack selects alternating physical lanes. Shifting by one lane before
++;; packing selects the other set of lanes.
++(decl pairwise_lanes (Type Reg Reg bool) Reg)
++(rule 1 (pairwise_lanes $I64X2 x y false) (vec_merge_low_lane_order $I64X2 x y))
++(rule 1 (pairwise_lanes $I64X2 x y true) (vec_merge_high_lane_order $I64X2 x y))
++(rule (pairwise_lanes ty x y false) (vec_pack_lane_order (vec_widen_type ty) x y))
++(rule (pairwise_lanes ty @ (multi_lane bits _) x y true)
++      (let ((shift Reg (vec_imm_splat $I8X16 bits)))
++        (vec_pack_lane_order (vec_widen_type ty) (vec_lshr_by_byte x shift)
++                                                 (vec_lshr_by_byte y shift))))
++
++(rule (lower (smin_pairwise (ty_vec128 ty) x y))
++      (vec_smin ty (pairwise_lanes ty x y false) (pairwise_lanes ty x y true)))
++
++(rule (lower (umin_pairwise (ty_vec128 ty) x y))
++      (vec_umin ty (pairwise_lanes ty x y false) (pairwise_lanes ty x y true)))
++
++(rule (lower (smax_pairwise (ty_vec128 ty) x y))
++      (vec_smax ty (pairwise_lanes ty x y false) (pairwise_lanes ty x y true)))
++
++(rule (lower (umax_pairwise (ty_vec128 ty) x y))
++      (vec_umax ty (pairwise_lanes ty x y false) (pairwise_lanes ty x y true)))
++
+ ;; special case for the `i32x4.dot_i16x8_s` wasm instruction
+ (rule 1 (lower
+           (iadd_pairwise dst_ty
+diff --git a/cranelift/codegen/src/isa/x64/lower.isle b/cranelift/codegen/src/isa/x64/lower.isle
+index c25e80c..2a37228 100644
+--- a/cranelift/codegen/src/isa/x64/lower.isle
++++ b/cranelift/codegen/src/isa/x64/lower.isle
+@@ -2111,11 +2111,15 @@
+ 
+ ;; SSE `smin`.
+ 
+-(rule 1 (lower (smin (ty_vec128 ty) x y))
++(rule (lower (smin (ty_vec128 ty) x y))
++      (lower_vec_smin ty x y))
++
++(decl lower_vec_smin (Type Xmm Xmm) Xmm)
++(rule 1 (lower_vec_smin ty x y)
+         (if-let true (has_pmins ty))
+         (x64_pmins ty x y))
+ 
+-(rule (lower (smin (ty_vec128 ty) x y))
++(rule (lower_vec_smin ty x y)
+       (let (
+           (x Xmm x)
+           (y Xmm y)
+@@ -2127,20 +2131,24 @@
+ 
+ ;; SSE `umax`.
+ 
+-(rule 2 (lower (umax (ty_vec128 ty) x y))
++(rule (lower (umax (ty_vec128 ty) x y))
++      (lower_vec_umax ty x y))
++
++(decl lower_vec_umax (Type Xmm Xmm) Xmm)
++(rule 2 (lower_vec_umax ty x y)
+         (if-let true (has_pmaxu ty))
+         (x64_pmaxu ty x y))
+ 
+ ;; If y < x then the saturating subtraction will be zero, otherwise when added
+ ;; back to x it'll return y.
+-(rule 1 (lower (umax $I16X8 x y))
++(rule 1 (lower_vec_umax $I16X8 x y)
+         (let ((x Xmm x))
+           (x64_paddw x (x64_psubusw y x))))
+ 
+ ;; Flip the upper bits of each lane so the signed comparison has the same
+ ;; result as a signed comparison, and then select the results with the output
+ ;; mask. See `pcmpgt` lowering for info on flipping the upper bit.
+-(rule (lower (umax (ty_vec128 ty) x y))
++(rule (lower_vec_umax ty x y)
+       (let (
+           (x Xmm x)
+           (y Xmm y)
+@@ -2163,18 +2171,22 @@
+ 
+ ;; SSE `umin`.
+ 
+-(rule 2 (lower (umin (ty_vec128 ty) x y))
++(rule (lower (umin (ty_vec128 ty) x y))
++      (lower_vec_umin ty x y))
++
++(decl lower_vec_umin (Type Xmm Xmm) Xmm)
++(rule 2 (lower_vec_umin ty x y)
+         (if-let true (has_pminu ty))
+         (x64_pminu ty x y))
+ 
+ ;; If x < y then the saturating subtraction will be 0. Otherwise if x > y then
+ ;; the saturated result, when subtracted again, will go back to `y`.
+-(rule 1 (lower (umin $I16X8 x y))
++(rule 1 (lower_vec_umin $I16X8 x y)
+         (let ((x Xmm x))
+           (x64_psubw x (x64_psubusw x y))))
+ 
+ ;; Same as `umax`, and see `pcmpgt` for docs on flipping the upper bit.
+-(rule (lower (umin (ty_vec128 ty) x y))
++(rule (lower_vec_umin ty x y)
+       (let (
+           (x Xmm x)
+           (y Xmm y)
+@@ -4589,68 +4601,61 @@
+ (rule (lower (x86_cvtt2dq $I32X4 val @ (value_type $F32X4)))
+       (x64_cvttps2dq val))
+ 
+-;; Rules for `iadd_pairwise` ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
++;; Rules for integer pairwise arithmetic ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+ 
+-(rule (lower (iadd_pairwise $I8X16 x y))
+-      (let (
+-          ;; Shuffle all the even lanes of `x` and `y` into one register
+-          (even_lane_mask Xmm (x64_movdqu_load (emit_xmm_mem_128_le_const 0x00ff_00ff_00ff_00ff_00ff_00ff_00ff_00ff)))
+-          (x_evens Xmm (x64_pand x even_lane_mask))
+-          (y_evens Xmm (x64_pand y even_lane_mask))
+-          (evens Xmm (x64_packuswb x_evens y_evens))
+-
+-          ;; Shuffle all the odd lanes of `x` and `y` into one register
+-          (x_odds Xmm (x64_psrlw x (xmi_imm 8)))
+-          (y_odds Xmm (x64_psrlw y (xmi_imm 8)))
+-          (odds Xmm (x64_packuswb x_odds y_odds))
+-        )
+-        (x64_paddb evens odds)))
++;; Collect the even and odd lanes from x followed by those from y.
++(decl pairwise_evens (Type Xmm Xmm) Xmm)
++(decl pairwise_odds (Type Xmm Xmm) Xmm)
+ 
++(rule (pairwise_evens $I8X16 x y)
++      (let ((mask Xmm (x64_movdqu_load (emit_xmm_mem_128_le_const 0x00ff_00ff_00ff_00ff_00ff_00ff_00ff_00ff))))
++        (x64_packuswb (x64_pand x mask) (x64_pand y mask))))
++(rule (pairwise_odds $I8X16 x y)
++      (x64_packuswb (x64_psrlw x (xmi_imm 8)) (x64_psrlw y (xmi_imm 8))))
+ 
+-(rule 1 (lower (iadd_pairwise $I16X8 x y))
+-        (if-let true (has_ssse3))
+-        (x64_phaddw x y))
++;; Gather the four even 16-bit lanes into the low half of each operand.
++(rule (pairwise_evens $I16X8 x y)
++      (let ((x_evens Xmm (x64_pshufd (x64_pshufhw (x64_pshuflw x 0xe8) 0xe8) 0xe8))
++            (y_evens Xmm (x64_pshufd (x64_pshufhw (x64_pshuflw y 0xe8) 0xe8) 0xe8)))
++        (x64_punpcklqdq x_evens y_evens)))
++;; Sign extend odd lanes before packing them without changing their bits.
++(rule (pairwise_odds $I16X8 x y)
++      (x64_packssdw (x64_psrad x (xmi_imm 16)) (x64_psrad y (xmi_imm 16))))
+ 
+-(rule (lower (iadd_pairwise $I16X8 x y))
+-      (let (
+-          (x Xmm x)
+-          (y Xmm y)
++(rule (pairwise_evens $I32X4 x y) (x64_shufps x y 0b10_00_10_00))
++(rule (pairwise_odds $I32X4 x y) (x64_shufps x y 0b11_01_11_01))
++(rule (pairwise_evens $I64X2 x y) (x64_punpcklqdq x y))
++(rule (pairwise_odds $I64X2 x y) (x64_punpckhqdq x y))
+ 
+-          ;; Shuffle the even-numbered 16-bit lanes into low four lanes of each
+-          ;; vector by shuffling 16-bit lanes then shuffling 32-bit lanes.
+-          ;; With these in place generate a new vector from the two low 64-bits
+-          ;; of each vector (the low four 16-bit lanes).
+-          ;;
+-          ;; 0xe8 == 0b11_10_10_00
+-          (x_evens Xmm (x64_pshufd (x64_pshufhw (x64_pshuflw x 0xe8) 0xe8) 0xe8))
+-          (y_evens Xmm (x64_pshufd (x64_pshufhw (x64_pshuflw y 0xe8) 0xe8) 0xe8))
+-          (evens Xmm (x64_punpcklqdq x_evens y_evens))
+-
+-          ;; Shuffle the odd-numbered 16-bit lanes into the low 8 lanes by
+-          ;; performing `sshr` operation on 32-bit lanes, effectively moving the
+-          ;; odd lanes into even lanes while leaving their sign bits in the
+-          ;; odd lanes. The `packssdw` instruction then conveniently will
+-          ;; put everything into one vector for us.
+-          (x_shifted Xmm (x64_psrad x (xmi_imm 16)))
+-          (y_shifted Xmm (x64_psrad y (xmi_imm 16)))
+-          (odds Xmm (x64_packssdw x_shifted y_shifted))
+-        )
+-      (x64_paddw evens odds)))
++(rule (lower (iadd_pairwise $I8X16 x y))
++      (x64_paddb (pairwise_evens $I8X16 x y) (pairwise_odds $I8X16 x y)))
+ 
+-(rule 1 (lower (iadd_pairwise $I32X4 x y))
+-        (if-let true (has_ssse3))
+-        (x64_phaddd x y))
++(rule 1 (lower (iadd_pairwise $I16X8 x y))
++      (if-let true (has_ssse3))
++      (x64_phaddw x y))
++(rule (lower (iadd_pairwise $I16X8 x y))
++      (x64_paddw (pairwise_evens $I16X8 x y) (pairwise_odds $I16X8 x y)))
+ 
++(rule 1 (lower (iadd_pairwise $I32X4 x y))
++      (if-let true (has_ssse3))
++      (x64_phaddd x y))
+ (rule (lower (iadd_pairwise $I32X4 x y))
+-      (let (
+-          (x Xmm x)
+-          (y Xmm y)
+-          ;; evens = [ x[0] x[2] y[0] y[2] ]
+-          (evens Xmm (x64_shufps x y 0b10_00_10_00))
+-          ;; odds  = [ x[1] x[3] y[1] y[3] ]
+-          (odds  Xmm (x64_shufps x y 0b11_01_11_01))
+-        )
+-      (x64_paddd evens odds)))
++      (x64_paddd (pairwise_evens $I32X4 x y) (pairwise_odds $I32X4 x y)))
++
++(rule (lower (iadd_pairwise $I64X2 x y))
++      (x64_paddq (pairwise_evens $I64X2 x y) (pairwise_odds $I64X2 x y)))
++
++(rule (lower (smin_pairwise (ty_vec128 ty) x y))
++      (lower_vec_smin ty (pairwise_evens ty x y) (pairwise_odds ty x y)))
++
++(rule (lower (umin_pairwise (ty_vec128 ty) x y))
++      (lower_vec_umin ty (pairwise_evens ty x y) (pairwise_odds ty x y)))
++
++(rule (lower (smax_pairwise (ty_vec128 ty) x y))
++      (lower_vec_smax ty (pairwise_evens ty x y) (pairwise_odds ty x y)))
++
++(rule (lower (umax_pairwise (ty_vec128 ty) x y))
++      (lower_vec_umax ty (pairwise_evens ty x y) (pairwise_odds ty x y)))
+ 
+ ;; special case for the `i16x8.extadd_pairwise_i8x16_s` wasm instruction
+ (rule 2 (lower
+diff --git a/cranelift/filetests/filetests/isa/aarch64/simd-integer-pairwise.clif b/cranelift/filetests/filetests/isa/aarch64/simd-integer-pairwise.clif
+new file mode 100644
+index 0000000..fd40a8f
+--- /dev/null
++++ b/cranelift/filetests/filetests/isa/aarch64/simd-integer-pairwise.clif
+@@ -0,0 +1,37 @@
++test compile
++target aarch64
++
++function %sminp_i8x16(i8x16, i8x16) -> i8x16 {
++block0(v0: i8x16, v1: i8x16):
++    v2 = smin_pairwise v0, v1
++    return v2
++}
++; check: sminp v0.16b, v0.16b, v1.16b
++
++function %uminp_i16x8(i16x8, i16x8) -> i16x8 {
++block0(v0: i16x8, v1: i16x8):
++    v2 = umin_pairwise v0, v1
++    return v2
++}
++; check: uminp v0.8h, v0.8h, v1.8h
++
++function %smaxp_i32x4(i32x4, i32x4) -> i32x4 {
++block0(v0: i32x4, v1: i32x4):
++    v2 = smax_pairwise v0, v1
++    return v2
++}
++; check: smaxp v0.4s, v0.4s, v1.4s
++
++function %umaxp_i8x16(i8x16, i8x16) -> i8x16 {
++block0(v0: i8x16, v1: i8x16):
++    v2 = umax_pairwise v0, v1
++    return v2
++}
++; check: umaxp v0.16b, v0.16b, v1.16b
++
++function %iaddp_i64x2(i64x2, i64x2) -> i64x2 {
++block0(v0: i64x2, v1: i64x2):
++    v2 = iadd_pairwise v0, v1
++    return v2
++}
++; check: addp v0.2d, v0.2d, v1.2d
+diff --git a/cranelift/filetests/filetests/runtests/simd-integer-pairwise.clif b/cranelift/filetests/filetests/runtests/simd-integer-pairwise.clif
+new file mode 100644
+index 0000000..e76965f
+--- /dev/null
++++ b/cranelift/filetests/filetests/runtests/simd-integer-pairwise.clif
+@@ -0,0 +1,130 @@
++test interpret
++test run
++target aarch64
++target s390x
++target x86_64
++target x86_64 ssse3
++target x86_64 sse41
++target x86_64 sse42 has_avx
++target riscv64 has_v
++target pulley64
++target pulley64be
++
++function %sminp_i8x16(i8x16, i8x16) -> i8x16 {
++block0(v0: i8x16, v1: i8x16):
++    v2 = smin_pairwise v0, v1
++    return v2
++}
++; run: %sminp_i8x16([-128 -128 -1 2 3 -4 -5 6 -128 -128 -1 2 3 -4 -5 6], [127 5 20 -2 -12 2 -10 14 127 5 20 -2 -12 2 -10 14]) == [-128 -1 -4 -5 -128 -1 -4 -5 5 -2 -12 -10 5 -2 -12 -10]
++
++function %uminp_i8x16(i8x16, i8x16) -> i8x16 {
++block0(v0: i8x16, v1: i8x16):
++    v2 = umin_pairwise v0, v1
++    return v2
++}
++; run: %uminp_i8x16([-128 -128 -1 2 3 -4 -5 6 -128 -128 -1 2 3 -4 -5 6], [127 5 20 -2 -12 2 -10 14 127 5 20 -2 -12 2 -10 14]) == [-128 2 3 6 -128 2 3 6 5 20 2 14 5 20 2 14]
++
++function %smaxp_i8x16(i8x16, i8x16) -> i8x16 {
++block0(v0: i8x16, v1: i8x16):
++    v2 = smax_pairwise v0, v1
++    return v2
++}
++; run: %smaxp_i8x16([-128 -128 -1 2 3 -4 -5 6 -128 -128 -1 2 3 -4 -5 6], [127 5 20 -2 -12 2 -10 14 127 5 20 -2 -12 2 -10 14]) == [-128 2 3 6 -128 2 3 6 127 20 2 14 127 20 2 14]
++
++function %umaxp_i8x16(i8x16, i8x16) -> i8x16 {
++block0(v0: i8x16, v1: i8x16):
++    v2 = umax_pairwise v0, v1
++    return v2
++}
++; run: %umaxp_i8x16([-128 -128 -1 2 3 -4 -5 6 -128 -128 -1 2 3 -4 -5 6], [127 5 20 -2 -12 2 -10 14 127 5 20 -2 -12 2 -10 14]) == [-128 -1 -4 -5 -128 -1 -4 -5 127 -2 -12 -10 127 -2 -12 -10]
++
++function %sminp_i16x8(i16x8, i16x8) -> i16x8 {
++block0(v0: i16x8, v1: i16x8):
++    v2 = smin_pairwise v0, v1
++    return v2
++}
++; run: %sminp_i16x8([-32768 -32768 -1 2 3 -4 -5 6], [32767 5 20 -2 -12 2 -10 14]) == [-32768 -1 -4 -5 5 -2 -12 -10]
++
++function %uminp_i16x8(i16x8, i16x8) -> i16x8 {
++block0(v0: i16x8, v1: i16x8):
++    v2 = umin_pairwise v0, v1
++    return v2
++}
++; run: %uminp_i16x8([-32768 -32768 -1 2 3 -4 -5 6], [32767 5 20 -2 -12 2 -10 14]) == [-32768 2 3 6 5 20 2 14]
++
++function %smaxp_i16x8(i16x8, i16x8) -> i16x8 {
++block0(v0: i16x8, v1: i16x8):
++    v2 = smax_pairwise v0, v1
++    return v2
++}
++; run: %smaxp_i16x8([-32768 -32768 -1 2 3 -4 -5 6], [32767 5 20 -2 -12 2 -10 14]) == [-32768 2 3 6 32767 20 2 14]
++
++function %umaxp_i16x8(i16x8, i16x8) -> i16x8 {
++block0(v0: i16x8, v1: i16x8):
++    v2 = umax_pairwise v0, v1
++    return v2
++}
++; run: %umaxp_i16x8([-32768 -32768 -1 2 3 -4 -5 6], [32767 5 20 -2 -12 2 -10 14]) == [-32768 -1 -4 -5 32767 -2 -12 -10]
++
++function %sminp_i32x4(i32x4, i32x4) -> i32x4 {
++block0(v0: i32x4, v1: i32x4):
++    v2 = smin_pairwise v0, v1
++    return v2
++}
++; run: %sminp_i32x4([-2147483648 -2147483648 -1 2], [2147483647 5 20 -2]) == [-2147483648 -1 5 -2]
++
++function %uminp_i32x4(i32x4, i32x4) -> i32x4 {
++block0(v0: i32x4, v1: i32x4):
++    v2 = umin_pairwise v0, v1
++    return v2
++}
++; run: %uminp_i32x4([-2147483648 -2147483648 -1 2], [2147483647 5 20 -2]) == [-2147483648 2 5 20]
++
++function %smaxp_i32x4(i32x4, i32x4) -> i32x4 {
++block0(v0: i32x4, v1: i32x4):
++    v2 = smax_pairwise v0, v1
++    return v2
++}
++; run: %smaxp_i32x4([-2147483648 -2147483648 -1 2], [2147483647 5 20 -2]) == [-2147483648 2 2147483647 20]
++
++function %umaxp_i32x4(i32x4, i32x4) -> i32x4 {
++block0(v0: i32x4, v1: i32x4):
++    v2 = umax_pairwise v0, v1
++    return v2
++}
++; run: %umaxp_i32x4([-2147483648 -2147483648 -1 2], [2147483647 5 20 -2]) == [-2147483648 -1 2147483647 -2]
++
++function %iaddp_i64x2(i64x2, i64x2) -> i64x2 {
++block0(v0: i64x2, v1: i64x2):
++    v2 = iadd_pairwise v0, v1
++    return v2
++}
++; run: %iaddp_i64x2([-9223372036854775808 -9223372036854775808], [9223372036854775807 5]) == [0 -9223372036854775804]
++
++function %sminp_i64x2(i64x2, i64x2) -> i64x2 {
++block0(v0: i64x2, v1: i64x2):
++    v2 = smin_pairwise v0, v1
++    return v2
++}
++; run: %sminp_i64x2([-9223372036854775808 -9223372036854775808], [9223372036854775807 5]) == [-9223372036854775808 5]
++
++function %uminp_i64x2(i64x2, i64x2) -> i64x2 {
++block0(v0: i64x2, v1: i64x2):
++    v2 = umin_pairwise v0, v1
++    return v2
++}
++; run: %uminp_i64x2([-9223372036854775808 -9223372036854775808], [9223372036854775807 5]) == [-9223372036854775808 5]
++
++function %smaxp_i64x2(i64x2, i64x2) -> i64x2 {
++block0(v0: i64x2, v1: i64x2):
++    v2 = smax_pairwise v0, v1
++    return v2
++}
++; run: %smaxp_i64x2([-9223372036854775808 -9223372036854775808], [9223372036854775807 5]) == [-9223372036854775808 9223372036854775807]
++
++function %umaxp_i64x2(i64x2, i64x2) -> i64x2 {
++block0(v0: i64x2, v1: i64x2):
++    v2 = umax_pairwise v0, v1
++    return v2
++}
++; run: %umaxp_i64x2([-9223372036854775808 -9223372036854775808], [9223372036854775807 5]) == [-9223372036854775808 9223372036854775807]
+diff --git a/cranelift/interpreter/src/step.rs b/cranelift/interpreter/src/step.rs
+index 1a33da7..cd8e599 100644
+--- a/cranelift/interpreter/src/step.rs
++++ b/cranelift/interpreter/src/step.rs
+@@ -1310,6 +1310,30 @@ where
+         Opcode::IaddPairwise => {
+             assign(binary_pairwise(arg(0), arg(1), ctrl_ty, DataValueExt::add)?)
+         }
++        Opcode::SminPairwise => assign(binary_pairwise(
++            arg(0),
++            arg(1),
++            ctrl_ty,
++            DataValueExt::smin,
++        )?),
++        Opcode::UminPairwise => assign(binary_pairwise(
++            arg(0),
++            arg(1),
++            ctrl_ty,
++            DataValueExt::umin,
++        )?),
++        Opcode::SmaxPairwise => assign(binary_pairwise(
++            arg(0),
++            arg(1),
++            ctrl_ty,
++            DataValueExt::smax,
++        )?),
++        Opcode::UmaxPairwise => assign(binary_pairwise(
++            arg(0),
++            arg(1),
++            ctrl_ty,
++            DataValueExt::umax,
++        )?),
+         Opcode::ExtractVector => {
+             unimplemented!("ExtractVector not supported");
+         }
