@@ -1,0 +1,130 @@
+test interpret
+test run
+target aarch64
+target s390x
+target x86_64
+target x86_64 ssse3
+target x86_64 sse41
+target x86_64 sse42 has_avx
+target riscv64 has_v
+target pulley64
+target pulley64be
+
+function %sminp_i8x16(i8x16, i8x16) -> i8x16 {
+block0(v0: i8x16, v1: i8x16):
+    v2 = smin_pairwise v0, v1
+    return v2
+}
+; run: %sminp_i8x16([-128 -128 -1 2 3 -4 -5 6 -128 -128 -1 2 3 -4 -5 6], [127 5 20 -2 -12 2 -10 14 127 5 20 -2 -12 2 -10 14]) == [-128 -1 -4 -5 -128 -1 -4 -5 5 -2 -12 -10 5 -2 -12 -10]
+
+function %uminp_i8x16(i8x16, i8x16) -> i8x16 {
+block0(v0: i8x16, v1: i8x16):
+    v2 = umin_pairwise v0, v1
+    return v2
+}
+; run: %uminp_i8x16([-128 -128 -1 2 3 -4 -5 6 -128 -128 -1 2 3 -4 -5 6], [127 5 20 -2 -12 2 -10 14 127 5 20 -2 -12 2 -10 14]) == [-128 2 3 6 -128 2 3 6 5 20 2 14 5 20 2 14]
+
+function %smaxp_i8x16(i8x16, i8x16) -> i8x16 {
+block0(v0: i8x16, v1: i8x16):
+    v2 = smax_pairwise v0, v1
+    return v2
+}
+; run: %smaxp_i8x16([-128 -128 -1 2 3 -4 -5 6 -128 -128 -1 2 3 -4 -5 6], [127 5 20 -2 -12 2 -10 14 127 5 20 -2 -12 2 -10 14]) == [-128 2 3 6 -128 2 3 6 127 20 2 14 127 20 2 14]
+
+function %umaxp_i8x16(i8x16, i8x16) -> i8x16 {
+block0(v0: i8x16, v1: i8x16):
+    v2 = umax_pairwise v0, v1
+    return v2
+}
+; run: %umaxp_i8x16([-128 -128 -1 2 3 -4 -5 6 -128 -128 -1 2 3 -4 -5 6], [127 5 20 -2 -12 2 -10 14 127 5 20 -2 -12 2 -10 14]) == [-128 -1 -4 -5 -128 -1 -4 -5 127 -2 -12 -10 127 -2 -12 -10]
+
+function %sminp_i16x8(i16x8, i16x8) -> i16x8 {
+block0(v0: i16x8, v1: i16x8):
+    v2 = smin_pairwise v0, v1
+    return v2
+}
+; run: %sminp_i16x8([-32768 -32768 -1 2 3 -4 -5 6], [32767 5 20 -2 -12 2 -10 14]) == [-32768 -1 -4 -5 5 -2 -12 -10]
+
+function %uminp_i16x8(i16x8, i16x8) -> i16x8 {
+block0(v0: i16x8, v1: i16x8):
+    v2 = umin_pairwise v0, v1
+    return v2
+}
+; run: %uminp_i16x8([-32768 -32768 -1 2 3 -4 -5 6], [32767 5 20 -2 -12 2 -10 14]) == [-32768 2 3 6 5 20 2 14]
+
+function %smaxp_i16x8(i16x8, i16x8) -> i16x8 {
+block0(v0: i16x8, v1: i16x8):
+    v2 = smax_pairwise v0, v1
+    return v2
+}
+; run: %smaxp_i16x8([-32768 -32768 -1 2 3 -4 -5 6], [32767 5 20 -2 -12 2 -10 14]) == [-32768 2 3 6 32767 20 2 14]
+
+function %umaxp_i16x8(i16x8, i16x8) -> i16x8 {
+block0(v0: i16x8, v1: i16x8):
+    v2 = umax_pairwise v0, v1
+    return v2
+}
+; run: %umaxp_i16x8([-32768 -32768 -1 2 3 -4 -5 6], [32767 5 20 -2 -12 2 -10 14]) == [-32768 -1 -4 -5 32767 -2 -12 -10]
+
+function %sminp_i32x4(i32x4, i32x4) -> i32x4 {
+block0(v0: i32x4, v1: i32x4):
+    v2 = smin_pairwise v0, v1
+    return v2
+}
+; run: %sminp_i32x4([-2147483648 -2147483648 -1 2], [2147483647 5 20 -2]) == [-2147483648 -1 5 -2]
+
+function %uminp_i32x4(i32x4, i32x4) -> i32x4 {
+block0(v0: i32x4, v1: i32x4):
+    v2 = umin_pairwise v0, v1
+    return v2
+}
+; run: %uminp_i32x4([-2147483648 -2147483648 -1 2], [2147483647 5 20 -2]) == [-2147483648 2 5 20]
+
+function %smaxp_i32x4(i32x4, i32x4) -> i32x4 {
+block0(v0: i32x4, v1: i32x4):
+    v2 = smax_pairwise v0, v1
+    return v2
+}
+; run: %smaxp_i32x4([-2147483648 -2147483648 -1 2], [2147483647 5 20 -2]) == [-2147483648 2 2147483647 20]
+
+function %umaxp_i32x4(i32x4, i32x4) -> i32x4 {
+block0(v0: i32x4, v1: i32x4):
+    v2 = umax_pairwise v0, v1
+    return v2
+}
+; run: %umaxp_i32x4([-2147483648 -2147483648 -1 2], [2147483647 5 20 -2]) == [-2147483648 -1 2147483647 -2]
+
+function %iaddp_i64x2(i64x2, i64x2) -> i64x2 {
+block0(v0: i64x2, v1: i64x2):
+    v2 = iadd_pairwise v0, v1
+    return v2
+}
+; run: %iaddp_i64x2([-9223372036854775808 -9223372036854775808], [9223372036854775807 5]) == [0 -9223372036854775804]
+
+function %sminp_i64x2(i64x2, i64x2) -> i64x2 {
+block0(v0: i64x2, v1: i64x2):
+    v2 = smin_pairwise v0, v1
+    return v2
+}
+; run: %sminp_i64x2([-9223372036854775808 -9223372036854775808], [9223372036854775807 5]) == [-9223372036854775808 5]
+
+function %uminp_i64x2(i64x2, i64x2) -> i64x2 {
+block0(v0: i64x2, v1: i64x2):
+    v2 = umin_pairwise v0, v1
+    return v2
+}
+; run: %uminp_i64x2([-9223372036854775808 -9223372036854775808], [9223372036854775807 5]) == [-9223372036854775808 5]
+
+function %smaxp_i64x2(i64x2, i64x2) -> i64x2 {
+block0(v0: i64x2, v1: i64x2):
+    v2 = smax_pairwise v0, v1
+    return v2
+}
+; run: %smaxp_i64x2([-9223372036854775808 -9223372036854775808], [9223372036854775807 5]) == [-9223372036854775808 9223372036854775807]
+
+function %umaxp_i64x2(i64x2, i64x2) -> i64x2 {
+block0(v0: i64x2, v1: i64x2):
+    v2 = umax_pairwise v0, v1
+    return v2
+}
+; run: %umaxp_i64x2([-9223372036854775808 -9223372036854775808], [9223372036854775807 5]) == [-9223372036854775808 9223372036854775807]

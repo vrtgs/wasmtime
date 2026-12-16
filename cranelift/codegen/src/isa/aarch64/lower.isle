@@ -390,6 +390,41 @@
 (rule -1 (lower (iadd_pairwise ty x y))
       (addp x y (vector_size ty)))
 
+;; Integer pairwise minima and maxima.
+(decl pairwise_minmax64 (VecALUOp bool Reg Reg) Reg)
+(rule (pairwise_minmax64 cmp minimum x y)
+      (let ((size VectorSize (VectorSize.Size64x2))
+            (even Reg (vec_uzp1 x y size))
+            (odd Reg (vec_uzp2 x y size))
+            (mask Reg (vec_rrr cmp even odd size)))
+        (pairwise_minmax_select minimum mask even odd)))
+
+(decl pairwise_minmax_select (bool Reg Reg Reg) Reg)
+(rule (pairwise_minmax_select true mask even odd)
+      (bsl $I64X2 mask odd even))
+(rule (pairwise_minmax_select false mask even odd)
+      (bsl $I64X2 mask even odd))
+
+(rule (lower (smin_pairwise ty @ (not_i64x2) x y))
+      (vec_rrr (VecALUOp.Sminp) x y (vector_size ty)))
+(rule 1 (lower (smin_pairwise $I64X2 x y))
+      (pairwise_minmax64 (VecALUOp.Cmgt) true x y))
+
+(rule (lower (umin_pairwise ty @ (not_i64x2) x y))
+      (vec_rrr (VecALUOp.Uminp) x y (vector_size ty)))
+(rule 1 (lower (umin_pairwise $I64X2 x y))
+      (pairwise_minmax64 (VecALUOp.Cmhi) true x y))
+
+(rule (lower (smax_pairwise ty @ (not_i64x2) x y))
+      (vec_rrr (VecALUOp.Smaxp) x y (vector_size ty)))
+(rule 1 (lower (smax_pairwise $I64X2 x y))
+      (pairwise_minmax64 (VecALUOp.Cmgt) false x y))
+
+(rule (lower (umax_pairwise ty @ (not_i64x2) x y))
+      (vec_rrr (VecALUOp.Umaxp) x y (vector_size ty)))
+(rule 1 (lower (umax_pairwise $I64X2 x y))
+      (pairwise_minmax64 (VecALUOp.Cmhi) false x y))
+
 ;; With FEAT_DotProd, fold the exact-i32 dot-product tree that
 ;; `i32x4.relaxed_dot_i8x16_i7x16_add_s` decomposes into (there is no dot CLIF
 ;; opcode) back into a single `sdot`. `sdot` accumulates the four signed `i8 *

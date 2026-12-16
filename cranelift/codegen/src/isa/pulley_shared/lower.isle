@@ -334,6 +334,39 @@
 (rule (lower (iadd_pairwise $I16X8 a b)) (pulley_vaddpairwisei16x8_s a b))
 (rule (lower (iadd_pairwise $I32X4 a b)) (pulley_vaddpairwisei32x4_s a b))
 
+;; Shuffle even or odd lanes out of x followed by y.
+(decl pure pairwise_mask (Type bool) u128)
+(rule (pairwise_mask $I8X16 false) 0x1e1c1a18161412100e0c0a0806040200)
+(rule (pairwise_mask $I8X16 true) 0x1f1d1b19171513110f0d0b0907050301)
+(rule (pairwise_mask $I16X8 false) 0x1d1c1918151411100d0c090805040100)
+(rule (pairwise_mask $I16X8 true) 0x1f1e1b1a171613120f0e0b0a07060302)
+(rule (pairwise_mask $I32X4 false) 0x1b1a1918131211100b0a090803020100)
+(rule (pairwise_mask $I32X4 true) 0x1f1e1d1c171615140f0e0d0c07060504)
+(rule (pairwise_mask $I64X2 false) 0x17161514131211100706050403020100)
+(rule (pairwise_mask $I64X2 true) 0x1f1e1d1c1b1a19180f0e0d0c0b0a0908)
+
+(decl pairwise_lanes (Type VReg VReg bool) VReg)
+(rule (pairwise_lanes ty x y odd)
+      (pulley_vshuffle x y (pairwise_mask ty odd)))
+
+(rule (lower (iadd_pairwise ty @ $I8X16 x y))
+      (pulley_vaddi8x16 (pairwise_lanes ty x y false) (pairwise_lanes ty x y true)))
+
+(rule (lower (iadd_pairwise ty @ $I64X2 x y))
+      (pulley_vaddi64x2 (pairwise_lanes ty x y false) (pairwise_lanes ty x y true)))
+
+(rule (lower (smin_pairwise (ty_vec128 ty) x y))
+      (lower_vsmin ty (pairwise_lanes ty x y false) (pairwise_lanes ty x y true)))
+
+(rule (lower (umin_pairwise (ty_vec128 ty) x y))
+      (lower_vumin ty (pairwise_lanes ty x y false) (pairwise_lanes ty x y true)))
+
+(rule (lower (smax_pairwise (ty_vec128 ty) x y))
+      (lower_vsmax ty (pairwise_lanes ty x y false) (pairwise_lanes ty x y true)))
+
+(rule (lower (umax_pairwise (ty_vec128 ty) x y))
+      (lower_vumax ty (pairwise_lanes ty x y false) (pairwise_lanes ty x y true)))
+
 ;;;; Rules for `isub` ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 
 (rule 0 (lower (isub (ty_int (fits_in_32 _)) a b)) (pulley_xsub32 a b))
@@ -674,36 +707,60 @@
 (rule 0 (lower (umin (fits_in_32 _) a b))
   (pulley_xmin32_u (zext32 a) (zext32 b)))
 (rule 1 (lower (umin $I64 a b)) (pulley_xmin64_u a b))
-(rule 1 (lower (umin $I8X16 a b)) (pulley_vmin8x16_u a b))
-(rule 1 (lower (umin $I16X8 a b)) (pulley_vmin16x8_u a b))
-(rule 1 (lower (umin $I32X4 a b)) (pulley_vmin32x4_u a b))
+(rule 2 (lower (umin (ty_vec128 ty) a b))
+      (lower_vumin ty a b))
+
+(decl lower_vumin (Type VReg VReg) VReg)
+(rule (lower_vumin $I8X16 a b) (pulley_vmin8x16_u a b))
+(rule (lower_vumin $I16X8 a b) (pulley_vmin16x8_u a b))
+(rule (lower_vumin $I32X4 a b) (pulley_vmin32x4_u a b))
+(rule (lower_vumin $I64X2 a b)
+      (pulley_vbitselect128 (pulley_vult64x2 a b) a b))
 
 ;;;; Rules for `smin` ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 
 (rule 0 (lower (smin (fits_in_32 _) a b))
   (pulley_xmin32_s (sext32 a) (sext32 b)))
 (rule 1 (lower (smin $I64 a b)) (pulley_xmin64_s a b))
-(rule 1 (lower (smin $I8X16 a b)) (pulley_vmin8x16_s a b))
-(rule 1 (lower (smin $I16X8 a b)) (pulley_vmin16x8_s a b))
-(rule 1 (lower (smin $I32X4 a b)) (pulley_vmin32x4_s a b))
+(rule 2 (lower (smin (ty_vec128 ty) a b))
+      (lower_vsmin ty a b))
+
+(decl lower_vsmin (Type VReg VReg) VReg)
+(rule (lower_vsmin $I8X16 a b) (pulley_vmin8x16_s a b))
+(rule (lower_vsmin $I16X8 a b) (pulley_vmin16x8_s a b))
+(rule (lower_vsmin $I32X4 a b) (pulley_vmin32x4_s a b))
+(rule (lower_vsmin $I64X2 a b)
+      (pulley_vbitselect128 (pulley_vslt64x2 a b) a b))
 
 ;;;; Rules for `umax` ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 
 (rule 0 (lower (umax (fits_in_32 _) a b))
   (pulley_xmax32_u (zext32 a) (zext32 b)))
 (rule 1 (lower (umax $I64 a b)) (pulley_xmax64_u a b))
-(rule 1 (lower (umax $I8X16 a b)) (pulley_vmax8x16_u a b))
-(rule 1 (lower (umax $I16X8 a b)) (pulley_vmax16x8_u a b))
-(rule 1 (lower (umax $I32X4 a b)) (pulley_vmax32x4_u a b))
+(rule 2 (lower (umax (ty_vec128 ty) a b))
+      (lower_vumax ty a b))
+
+(decl lower_vumax (Type VReg VReg) VReg)
+(rule (lower_vumax $I8X16 a b) (pulley_vmax8x16_u a b))
+(rule (lower_vumax $I16X8 a b) (pulley_vmax16x8_u a b))
+(rule (lower_vumax $I32X4 a b) (pulley_vmax32x4_u a b))
+(rule (lower_vumax $I64X2 a b)
+      (pulley_vbitselect128 (pulley_vult64x2 b a) a b))
 
 ;;;; Rules for `smax` ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 
 (rule 0 (lower (smax (fits_in_32 _) a b))
   (pulley_xmax32_s (sext32 a) (sext32 b)))
 (rule 1 (lower (smax $I64 a b)) (pulley_xmax64_s a b))
-(rule 1 (lower (smax $I8X16 a b)) (pulley_vmax8x16_s a b))
-(rule 1 (lower (smax $I16X8 a b)) (pulley_vmax16x8_s a b))
-(rule 1 (lower (smax $I32X4 a b)) (pulley_vmax32x4_s a b))
+(rule 2 (lower (smax (ty_vec128 ty) a b))
+      (lower_vsmax ty a b))
+
+(decl lower_vsmax (Type VReg VReg) VReg)
+(rule (lower_vsmax $I8X16 a b) (pulley_vmax8x16_s a b))
+(rule (lower_vsmax $I16X8 a b) (pulley_vmax16x8_s a b))
+(rule (lower_vsmax $I32X4 a b) (pulley_vmax32x4_s a b))
+(rule (lower_vsmax $I64X2 a b)
+      (pulley_vbitselect128 (pulley_vslt64x2 b a) a b))
 
 ;;;; Rules for `bmask` ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 
