@@ -2977,25 +2977,41 @@ pub(crate) fn define(
         .operands_out(&[Operand::new("a", &I8or16or32xN.merge_lanes())]),
     );
 
-    ig.push(
-        Inst::new(
-            "iadd_pairwise",
-            r#"
-        Does lane-wise integer pairwise addition on two operands, putting the
-        combined results into a single vector result. Here a pair refers to adjacent
-        lanes in a vector, i.e. i*2 + (i*2+1) for i == num_lanes/2. The first operand
-        pairwise add results will make up the low half of the resulting vector while
-        the second operand pairwise add results will make up the upper half of the
-        resulting vector.
-            "#,
-            &formats.binary,
-        )
-        .operands_in(&[
-            Operand::new("x", I8or16or32xN),
-            Operand::new("y", I8or16or32xN),
-        ])
-        .operands_out(&[Operand::new("a", I8or16or32xN)]),
+    let I8or16or32or64xN = &TypeVar::new(
+        "I8or16or32or64xN",
+        "A SIMD vector type containing integer lanes 8, 16, 32, or 64 bits wide.",
+        TypeSetBuilder::new()
+            .ints(8..64)
+            .simd_lanes(2..16)
+            .dynamic_simd_lanes(2..16)
+            .includes_scalars(false)
+            .build(),
     );
+
+    for (name, operation) in [
+        ("iadd_pairwise", "wrapping sum"),
+        ("smin_pairwise", "signed minimum"),
+        ("umin_pairwise", "unsigned minimum"),
+        ("smax_pairwise", "signed maximum"),
+        ("umax_pairwise", "unsigned maximum"),
+    ] {
+        ig.push(
+            Inst::new(
+                name,
+                &format!(
+                    "Computes the {operation} of each adjacent pair of lanes. \
+                     Results from `x` occupy the low-numbered lanes of the result, \
+                     followed by the results from `y`."
+                ),
+                &formats.binary,
+            )
+            .operands_in(&[
+                Operand::new("x", I8or16or32or64xN),
+                Operand::new("y", I8or16or32or64xN),
+            ])
+            .operands_out(&[Operand::new("a", I8or16or32or64xN)]),
+        );
+    }
 
     let I8x16 = &TypeVar::new(
         "I8x16",

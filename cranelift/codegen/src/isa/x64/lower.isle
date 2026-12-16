@@ -2072,11 +2072,15 @@
 
 ;; SSE `smin`.
 
-(rule 1 (lower (smin (ty_vec128 ty) x y))
+(rule (lower (smin (ty_vec128 ty) x y))
+      (lower_vec_smin ty x y))
+
+(decl lower_vec_smin (Type Xmm Xmm) Xmm)
+(rule 1 (lower_vec_smin ty x y)
         (if-let true (has_pmins ty))
         (x64_pmins ty x y))
 
-(rule (lower (smin (ty_vec128 ty) x y))
+(rule (lower_vec_smin ty x y)
       (let (
           (x Xmm x)
           (y Xmm y)
@@ -2088,20 +2092,24 @@
 
 ;; SSE `umax`.
 
-(rule 2 (lower (umax (ty_vec128 ty) x y))
+(rule (lower (umax (ty_vec128 ty) x y))
+      (lower_vec_umax ty x y))
+
+(decl lower_vec_umax (Type Xmm Xmm) Xmm)
+(rule 2 (lower_vec_umax ty x y)
         (if-let true (has_pmaxu ty))
         (x64_pmaxu ty x y))
 
 ;; If y < x then the saturating subtraction will be zero, otherwise when added
 ;; back to x it'll return y.
-(rule 1 (lower (umax $I16X8 x y))
+(rule 1 (lower_vec_umax $I16X8 x y)
         (let ((x Xmm x))
           (x64_paddw x (x64_psubusw y x))))
 
 ;; Flip the upper bits of each lane so the signed comparison has the same
 ;; result as a signed comparison, and then select the results with the output
 ;; mask. See `pcmpgt` lowering for info on flipping the upper bit.
-(rule (lower (umax (ty_vec128 ty) x y))
+(rule (lower_vec_umax ty x y)
       (let (
           (x Xmm x)
           (y Xmm y)
@@ -2124,18 +2132,22 @@
 
 ;; SSE `umin`.
 
-(rule 2 (lower (umin (ty_vec128 ty) x y))
+(rule (lower (umin (ty_vec128 ty) x y))
+      (lower_vec_umin ty x y))
+
+(decl lower_vec_umin (Type Xmm Xmm) Xmm)
+(rule 2 (lower_vec_umin ty x y)
         (if-let true (has_pminu ty))
         (x64_pminu ty x y))
 
 ;; If x < y then the saturating subtraction will be 0. Otherwise if x > y then
 ;; the saturated result, when subtracted again, will go back to `y`.
-(rule 1 (lower (umin $I16X8 x y))
+(rule 1 (lower_vec_umin $I16X8 x y)
         (let ((x Xmm x))
           (x64_psubw x (x64_psubusw x y))))
 
 ;; Same as `umax`, and see `pcmpgt` for docs on flipping the upper bit.
-(rule (lower (umin (ty_vec128 ty) x y))
+(rule (lower_vec_umin ty x y)
       (let (
           (x Xmm x)
           (y Xmm y)
@@ -4550,68 +4562,61 @@
 (rule (lower (x86_cvtt2dq $I32X4 val @ (value_type $F32X4)))
       (x64_cvttps2dq val))
 
-;; Rules for `iadd_pairwise` ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;; Rules for integer pairwise arithmetic ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+
+;; Collect the even and odd lanes from x followed by those from y.
+(decl pairwise_evens (Type Xmm Xmm) Xmm)
+(decl pairwise_odds (Type Xmm Xmm) Xmm)
+
+(rule (pairwise_evens $I8X16 x y)
+      (let ((mask Xmm (x64_movdqu_load (emit_xmm_mem_128_le_const 0x00ff_00ff_00ff_00ff_00ff_00ff_00ff_00ff))))
+        (x64_packuswb (x64_pand x mask) (x64_pand y mask))))
+(rule (pairwise_odds $I8X16 x y)
+      (x64_packuswb (x64_psrlw x (xmi_imm 8)) (x64_psrlw y (xmi_imm 8))))
+
+;; Gather the four even 16-bit lanes into the low half of each operand.
+(rule (pairwise_evens $I16X8 x y)
+      (let ((x_evens Xmm (x64_pshufd (x64_pshufhw (x64_pshuflw x 0xe8) 0xe8) 0xe8))
+            (y_evens Xmm (x64_pshufd (x64_pshufhw (x64_pshuflw y 0xe8) 0xe8) 0xe8)))
+        (x64_punpcklqdq x_evens y_evens)))
+;; Sign extend odd lanes before packing them without changing their bits.
+(rule (pairwise_odds $I16X8 x y)
+      (x64_packssdw (x64_psrad x (xmi_imm 16)) (x64_psrad y (xmi_imm 16))))
+
+(rule (pairwise_evens $I32X4 x y) (x64_shufps x y 0b10_00_10_00))
+(rule (pairwise_odds $I32X4 x y) (x64_shufps x y 0b11_01_11_01))
+(rule (pairwise_evens $I64X2 x y) (x64_punpcklqdq x y))
+(rule (pairwise_odds $I64X2 x y) (x64_punpckhqdq x y))
 
 (rule (lower (iadd_pairwise $I8X16 x y))
-      (let (
-          ;; Shuffle all the even lanes of `x` and `y` into one register
-          (even_lane_mask Xmm (x64_movdqu_load (emit_xmm_mem_128_le_const 0x00ff_00ff_00ff_00ff_00ff_00ff_00ff_00ff)))
-          (x_evens Xmm (x64_pand x even_lane_mask))
-          (y_evens Xmm (x64_pand y even_lane_mask))
-          (evens Xmm (x64_packuswb x_evens y_evens))
-
-          ;; Shuffle all the odd lanes of `x` and `y` into one register
-          (x_odds Xmm (x64_psrlw x (xmi_imm 8)))
-          (y_odds Xmm (x64_psrlw y (xmi_imm 8)))
-          (odds Xmm (x64_packuswb x_odds y_odds))
-        )
-        (x64_paddb evens odds)))
-
+      (x64_paddb (pairwise_evens $I8X16 x y) (pairwise_odds $I8X16 x y)))
 
 (rule 1 (lower (iadd_pairwise $I16X8 x y))
-        (if-let true (has_ssse3))
-        (x64_phaddw x y))
-
+      (if-let true (has_ssse3))
+      (x64_phaddw x y))
 (rule (lower (iadd_pairwise $I16X8 x y))
-      (let (
-          (x Xmm x)
-          (y Xmm y)
-
-          ;; Shuffle the even-numbered 16-bit lanes into low four lanes of each
-          ;; vector by shuffling 16-bit lanes then shuffling 32-bit lanes.
-          ;; With these in place generate a new vector from the two low 64-bits
-          ;; of each vector (the low four 16-bit lanes).
-          ;;
-          ;; 0xe8 == 0b11_10_10_00
-          (x_evens Xmm (x64_pshufd (x64_pshufhw (x64_pshuflw x 0xe8) 0xe8) 0xe8))
-          (y_evens Xmm (x64_pshufd (x64_pshufhw (x64_pshuflw y 0xe8) 0xe8) 0xe8))
-          (evens Xmm (x64_punpcklqdq x_evens y_evens))
-
-          ;; Shuffle the odd-numbered 16-bit lanes into the low 8 lanes by
-          ;; performing `sshr` operation on 32-bit lanes, effectively moving the
-          ;; odd lanes into even lanes while leaving their sign bits in the
-          ;; odd lanes. The `packssdw` instruction then conveniently will
-          ;; put everything into one vector for us.
-          (x_shifted Xmm (x64_psrad x (xmi_imm 16)))
-          (y_shifted Xmm (x64_psrad y (xmi_imm 16)))
-          (odds Xmm (x64_packssdw x_shifted y_shifted))
-        )
-      (x64_paddw evens odds)))
+      (x64_paddw (pairwise_evens $I16X8 x y) (pairwise_odds $I16X8 x y)))
 
 (rule 1 (lower (iadd_pairwise $I32X4 x y))
-        (if-let true (has_ssse3))
-        (x64_phaddd x y))
-
+      (if-let true (has_ssse3))
+      (x64_phaddd x y))
 (rule (lower (iadd_pairwise $I32X4 x y))
-      (let (
-          (x Xmm x)
-          (y Xmm y)
-          ;; evens = [ x[0] x[2] y[0] y[2] ]
-          (evens Xmm (x64_shufps x y 0b10_00_10_00))
-          ;; odds  = [ x[1] x[3] y[1] y[3] ]
-          (odds  Xmm (x64_shufps x y 0b11_01_11_01))
-        )
-      (x64_paddd evens odds)))
+      (x64_paddd (pairwise_evens $I32X4 x y) (pairwise_odds $I32X4 x y)))
+
+(rule (lower (iadd_pairwise $I64X2 x y))
+      (x64_paddq (pairwise_evens $I64X2 x y) (pairwise_odds $I64X2 x y)))
+
+(rule (lower (smin_pairwise (ty_vec128 ty) x y))
+      (lower_vec_smin ty (pairwise_evens ty x y) (pairwise_odds ty x y)))
+
+(rule (lower (umin_pairwise (ty_vec128 ty) x y))
+      (lower_vec_umin ty (pairwise_evens ty x y) (pairwise_odds ty x y)))
+
+(rule (lower (smax_pairwise (ty_vec128 ty) x y))
+      (lower_vec_smax ty (pairwise_evens ty x y) (pairwise_odds ty x y)))
+
+(rule (lower (umax_pairwise (ty_vec128 ty) x y))
+      (lower_vec_umax ty (pairwise_evens ty x y) (pairwise_odds ty x y)))
 
 ;; special case for the `i16x8.extadd_pairwise_i8x16_s` wasm instruction
 (rule 2 (lower
