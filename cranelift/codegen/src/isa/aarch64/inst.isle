@@ -1917,6 +1917,12 @@
     (Orn)
     ;; Bitwise exclusive or
     (Eor)
+    ;; Signed minimum pairwise
+    (Sminp)
+    ;; Unsigned minimum pairwise
+    (Uminp)
+    ;; Signed maximum pairwise
+    (Smaxp)
     ;; Unsigned maximum pairwise
     (Umaxp)
     ;; Add
