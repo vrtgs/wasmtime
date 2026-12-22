@@ -2059,6 +2059,10 @@
 ;; Round value in a register towards positive infinity.
 (rule (lower (ceil ty x))
       (ceil_reg ty x))
+(rule 1 (lower (ceil $F16 x))
+      (f16x8_round_reg (FpuRoundMode.ToPosInfinity) x))
+(rule 1 (lower (ceil $F16X8 x))
+      (f16x8_round_reg (FpuRoundMode.ToPosInfinity) x))
 
 
 ;;;; Rules for `floor` ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
@@ -2066,6 +2070,10 @@
 ;; Round value in a register towards negative infinity.
 (rule (lower (floor ty x))
       (floor_reg ty x))
+(rule 1 (lower (floor $F16 x))
+      (f16x8_round_reg (FpuRoundMode.ToNegInfinity) x))
+(rule 1 (lower (floor $F16X8 x))
+      (f16x8_round_reg (FpuRoundMode.ToNegInfinity) x))
 
 
 ;;;; Rules for `trunc` ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
@@ -2073,6 +2081,10 @@
 ;; Round value in a register towards zero.
 (rule (lower (trunc ty x))
       (trunc_reg ty x))
+(rule 1 (lower (trunc $F16 x))
+      (f16x8_round_reg (FpuRoundMode.ToZero) x))
+(rule 1 (lower (trunc $F16X8 x))
+      (f16x8_round_reg (FpuRoundMode.ToZero) x))
 
 
 ;;;; Rules for `nearest` ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
@@ -2080,6 +2092,21 @@
 ;; Round value in a register towards nearest.
 (rule (lower (nearest ty x))
       (nearest_reg ty x))
+(rule 1 (lower (nearest $F16 x))
+      (f16x8_round_reg (FpuRoundMode.ToNearestTiesToEven) x))
+(rule 1 (lower (nearest $F16X8 x))
+      (f16x8_round_reg (FpuRoundMode.ToNearestTiesToEven) x))
+
+
+;;;; Rules for `nearest_away` ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+
+;; Round value in a register towards nearest, ties away from zero.
+(rule (lower (nearest_away ty x))
+      (nearest_away_reg ty x))
+(rule 1 (lower (nearest_away $F16 x))
+      (f16x8_round_reg (FpuRoundMode.ToNearest) x))
+(rule 1 (lower (nearest_away $F16X8 x))
+      (f16x8_round_reg (FpuRoundMode.ToNearest) x))
 
 
 ;;;; Rules for `fpromote` ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;

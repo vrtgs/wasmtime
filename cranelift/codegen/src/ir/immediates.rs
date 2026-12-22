@@ -705,6 +705,11 @@ macro_rules! ieee_float {
                 pub fn round_ties_even(self) -> Self {
                     Self::with_float(Libm::<$float_ty>::roundeven(self.$as_float()))
                 }
+
+                /// Round to the nearest integer, with ties away from zero.
+                pub fn round(self) -> Self {
+                    Self::with_float(Libm::<$float_ty>::round(self.$as_float()))
+                }
             )?
         }
 

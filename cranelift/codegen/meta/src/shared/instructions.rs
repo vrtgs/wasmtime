@@ -2755,6 +2755,19 @@ pub(crate) fn define(
 
     ig.push(
         Inst::new(
+            "nearest_away",
+            r#"
+        Round floating point to integral, towards nearest with ties away from
+        zero.
+        "#,
+            &formats.unary,
+        )
+        .operands_in(&[Operand::new("x", Float)])
+        .operands_out(&[Operand::new("a", Float).with_doc("``x`` rounded to integral value")]),
+    );
+
+    ig.push(
+        Inst::new(
             "bitcast",
             r#"
         Reinterpret the bits in `x` as a different type.

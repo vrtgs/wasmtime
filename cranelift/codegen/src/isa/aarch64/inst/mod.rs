@@ -2264,6 +2264,8 @@ impl Inst {
                     FpuRoundMode::Zero64 => ("frintz", ScalarSize::Size64),
                     FpuRoundMode::Nearest32 => ("frintn", ScalarSize::Size32),
                     FpuRoundMode::Nearest64 => ("frintn", ScalarSize::Size64),
+                    FpuRoundMode::Away32 => ("frinta", ScalarSize::Size32),
+                    FpuRoundMode::Away64 => ("frinta", ScalarSize::Size64),
                 };
                 let rd = pretty_print_vreg_scalar(rd.to_reg(), size);
                 let rn = pretty_print_vreg_scalar(rn, size);
@@ -2697,6 +2699,7 @@ impl Inst {
                     VecMisc2::Scvtf => ("scvtf", size, ""),
                     VecMisc2::Ucvtf => ("ucvtf", size, ""),
                     VecMisc2::Frintn => ("frintn", size, ""),
+                    VecMisc2::Frinta => ("frinta", size, ""),
                     VecMisc2::Frintz => ("frintz", size, ""),
                     VecMisc2::Frintm => ("frintm", size, ""),
                     VecMisc2::Frintp => ("frintp", size, ""),

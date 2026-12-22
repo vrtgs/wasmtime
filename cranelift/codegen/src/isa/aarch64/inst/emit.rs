@@ -2462,6 +2462,14 @@ impl MachInstEmit for Inst {
                         );
                         (0b0, 0b11000, enc_size & 0b01)
                     }
+                    VecMisc2::Frinta => {
+                        debug_assert!(
+                            size == VectorSize::Size32x2
+                                || size == VectorSize::Size32x4
+                                || size == VectorSize::Size64x2
+                        );
+                        (0b1, 0b11000, enc_size & 0b01)
+                    }
                     VecMisc2::Frintz => {
                         debug_assert!(
                             size == VectorSize::Size32x2
@@ -2761,6 +2769,8 @@ impl MachInstEmit for Inst {
                     FpuRoundMode::Zero64 => 0b000_11110_01_1_001_011_10000,
                     FpuRoundMode::Nearest32 => 0b000_11110_00_1_001_000_10000,
                     FpuRoundMode::Nearest64 => 0b000_11110_01_1_001_000_10000,
+                    FpuRoundMode::Away32 => 0b000_11110_00_1_001_100_10000,
+                    FpuRoundMode::Away64 => 0b000_11110_01_1_001_100_10000,
                 };
                 sink.put4(enc_fround(top22, rd, rn));
             }

@@ -32,6 +32,7 @@ fn is_fp_arith(pos: &mut FuncCursor, inst: Inst) -> bool {
             opcode == Opcode::Ceil
                 || opcode == Opcode::Floor
                 || opcode == Opcode::Nearest
+                || opcode == Opcode::NearestAway
                 || opcode == Opcode::Sqrt
                 || opcode == Opcode::Trunc
                 || opcode == Opcode::Fdemote

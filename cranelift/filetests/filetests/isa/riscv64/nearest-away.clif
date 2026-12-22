@@ -1,0 +1,200 @@
+test compile precise-output
+set enable_multi_ret_implicit_sret
+target riscv64 has_v
+
+function %nearest_away_f32(f32) -> f32 {
+block0(v0: f32):
+    v1 = nearest_away v0
+    return v1
+}
+
+; VCode:
+; block0:
+;   lui a0,307200
+;   fmv.w.x fa1,a0
+;   fabs.s fa2,fa0
+;   flt.s a0,fa2,fa1
+;   fcvt.w.s a1,fa0,rmm
+;   fcvt.s.w fa2,a1,rmm
+;   fsgnj.s fa4,fa2,fa0
+;   fmv.w.x fa1,zero
+;   fadd.s fa0,fa0,fa1,rne
+;   select fa0,fa0,fa4##condition=(a0 eq zero)
+;   ret
+;
+; Disassembled:
+; block0: ; offset 0x0
+;   lui a0, 0x4b000
+;   fmv.w.x fa1, a0
+;   fabs.s fa2, fa0
+;   flt.s a0, fa2, fa1
+;   fcvt.w.s a1, fa0, rmm ; trap: bad_toint
+;   fcvt.s.w fa2, a1, rmm
+;   fsgnj.s fa4, fa2, fa0
+;   fmv.w.x fa1, zero
+;   fadd.s fa0, fa0, fa1, rne
+;   beqz a0, 8
+;   fmv.d fa0, fa4
+;   ret
+
+function %nearest_away_f64(f64) -> f64 {
+block0(v0: f64):
+    v1 = nearest_away v0
+    return v1
+}
+
+; VCode:
+; block0:
+;   lui a0,1075
+;   slli a0,a0,40
+;   fmv.d.x fa1,a0
+;   fabs.d fa2,fa0
+;   flt.d a0,fa2,fa1
+;   fcvt.l.d a2,fa0,rmm
+;   fcvt.d.l fa4,a2,rmm
+;   fsgnj.d fa1,fa4,fa0
+;   fmv.d.x fa2,zero
+;   fadd.d fa0,fa0,fa2,rne
+;   select fa0,fa0,fa1##condition=(a0 eq zero)
+;   ret
+;
+; Disassembled:
+; block0: ; offset 0x0
+;   lui a0, 0x433
+;   slli a0, a0, 0x28
+;   fmv.d.x fa1, a0
+;   fabs.d fa2, fa0
+;   flt.d a0, fa2, fa1
+;   fcvt.l.d a2, fa0, rmm ; trap: bad_toint
+;   fcvt.d.l fa4, a2, rmm
+;   fsgnj.d fa1, fa4, fa0
+;   fmv.d.x fa2, zero
+;   fadd.d fa0, fa0, fa2, rne
+;   beqz a0, 8
+;   fmv.d fa0, fa1
+;   ret
+
+function %nearest_away_f32x4(f32x4) -> f32x4 {
+block0(v0: f32x4):
+    v1 = nearest_away v0
+    return v1
+}
+
+; VCode:
+;   addi sp,sp,-16
+;   sd ra,8(sp)
+;   sd fp,0(sp)
+;   mv fp,sp
+; block0:
+;   vle8.v v8,-16(incoming_arg) #avl=16, #vtype=(e8, m1, ta, ma)
+;   vfabs.v v9,v8 #avl=4, #vtype=(e32, m1, ta, ma)
+;   lui a1,307200
+;   fmv.w.x fa0,a1
+;   vmflt.vf v0,v9,fa0 #avl=4, #vtype=(e32, m1, ta, ma)
+;   fsrmi a2,4
+;   vfcvt.x.f.v v14,v8 #avl=4, #vtype=(e32, m1, ta, ma)
+;   fsrm a2
+;   vfcvt.f.x.v v9,v14 #avl=4, #vtype=(e32, m1, ta, ma)
+;   vfsgnj.vv v9,v9,v8 #avl=4, #vtype=(e32, m1, ta, ma)
+;   fmv.w.x fa0,zero
+;   vfadd.vf v10,v8,fa0 #avl=4, #vtype=(e32, m1, ta, ma)
+;   vmerge.vvm v8,v10,v9,v0.t #avl=4, #vtype=(e32, m1, ta, ma)
+;   vse8.v v8,0(a0) #avl=16, #vtype=(e8, m1, ta, ma)
+;   ld ra,8(sp)
+;   ld fp,0(sp)
+;   addi sp,sp,16
+;   ret
+;
+; Disassembled:
+; block0: ; offset 0x0
+;   addi sp, sp, -0x10
+;   sd ra, 8(sp)
+;   sd s0, 0(sp)
+;   mv s0, sp
+; block1: ; offset 0x10
+;   .byte 0x57, 0x70, 0x08, 0xcc
+;   addi t6, sp, 0x10
+;   .byte 0x07, 0x84, 0x0f, 0x02
+;   .byte 0x57, 0x70, 0x02, 0xcd
+;   .byte 0xd7, 0x14, 0x84, 0x2a
+;   lui a1, 0x4b000
+;   fmv.w.x fa0, a1
+;   .byte 0x57, 0x50, 0x95, 0x6e
+;   fsrmi a2, 4
+;   .byte 0x57, 0x97, 0x80, 0x4a
+;   fsrm a2
+;   .byte 0xd7, 0x94, 0xe1, 0x4a
+;   .byte 0xd7, 0x14, 0x94, 0x22
+;   fmv.w.x fa0, zero
+;   .byte 0x57, 0x55, 0x85, 0x02
+;   .byte 0x57, 0x84, 0xa4, 0x5c
+;   .byte 0x57, 0x70, 0x08, 0xcc
+;   .byte 0x27, 0x04, 0x05, 0x02
+;   ld ra, 8(sp)
+;   ld s0, 0(sp)
+;   addi sp, sp, 0x10
+;   ret
+
+function %nearest_away_f64x2(f64x2) -> f64x2 {
+block0(v0: f64x2):
+    v1 = nearest_away v0
+    return v1
+}
+
+; VCode:
+;   addi sp,sp,-16
+;   sd ra,8(sp)
+;   sd fp,0(sp)
+;   mv fp,sp
+; block0:
+;   vle8.v v8,-16(incoming_arg) #avl=16, #vtype=(e8, m1, ta, ma)
+;   vfabs.v v9,v8 #avl=2, #vtype=(e64, m1, ta, ma)
+;   lui a1,1075
+;   slli a1,a1,40
+;   fmv.d.x fa0,a1
+;   vmflt.vf v0,v9,fa0 #avl=2, #vtype=(e64, m1, ta, ma)
+;   fsrmi a4,4
+;   vfcvt.x.f.v v9,v8 #avl=2, #vtype=(e64, m1, ta, ma)
+;   fsrm a4
+;   vfcvt.f.x.v v9,v9 #avl=2, #vtype=(e64, m1, ta, ma)
+;   vfsgnj.vv v9,v9,v8 #avl=2, #vtype=(e64, m1, ta, ma)
+;   fmv.d.x fa0,zero
+;   vfadd.vf v10,v8,fa0 #avl=2, #vtype=(e64, m1, ta, ma)
+;   vmerge.vvm v8,v10,v9,v0.t #avl=2, #vtype=(e64, m1, ta, ma)
+;   vse8.v v8,0(a0) #avl=16, #vtype=(e8, m1, ta, ma)
+;   ld ra,8(sp)
+;   ld fp,0(sp)
+;   addi sp,sp,16
+;   ret
+;
+; Disassembled:
+; block0: ; offset 0x0
+;   addi sp, sp, -0x10
+;   sd ra, 8(sp)
+;   sd s0, 0(sp)
+;   mv s0, sp
+; block1: ; offset 0x10
+;   .byte 0x57, 0x70, 0x08, 0xcc
+;   addi t6, sp, 0x10
+;   .byte 0x07, 0x84, 0x0f, 0x02
+;   .byte 0x57, 0x70, 0x81, 0xcd
+;   .byte 0xd7, 0x14, 0x84, 0x2a
+;   lui a1, 0x433
+;   slli a1, a1, 0x28
+;   fmv.d.x fa0, a1
+;   .byte 0x57, 0x50, 0x95, 0x6e
+;   fsrmi a4, 4
+;   .byte 0xd7, 0x94, 0x80, 0x4a
+;   fsrm a4
+;   .byte 0xd7, 0x94, 0x91, 0x4a
+;   .byte 0xd7, 0x14, 0x94, 0x22
+;   fmv.d.x fa0, zero
+;   .byte 0x57, 0x55, 0x85, 0x02
+;   .byte 0x57, 0x84, 0xa4, 0x5c
+;   .byte 0x57, 0x70, 0x08, 0xcc
+;   .byte 0x27, 0x04, 0x05, 0x02
+;   ld ra, 8(sp)
+;   ld s0, 0(sp)
+;   addi sp, sp, 0x10
+;   ret
+

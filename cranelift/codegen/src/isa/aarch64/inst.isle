@@ -1869,6 +1869,8 @@
     (Zero64)
     (Nearest32)
     (Nearest64)
+    (Away32)
+    (Away64)
 ))
 
 ;; Type of vector element extensions.
@@ -2015,6 +2017,8 @@
     (Ucvtf)
     ;; Floating point round to integral, rounding towards nearest
     (Frintn)
+    ;; Floating point round to integral, rounding towards nearest with ties away from zero
+    (Frinta)
     ;; Floating point round to integral, rounding towards zero
     (Frintz)
     ;; Floating point round to integral, rounding towards minus infinity
