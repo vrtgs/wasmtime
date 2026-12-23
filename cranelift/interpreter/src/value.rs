@@ -68,6 +68,7 @@ pub trait DataValueExt: Sized {
     fn floor(self) -> ValueResult<Self>;
     fn trunc(self) -> ValueResult<Self>;
     fn nearest(self) -> ValueResult<Self>;
+    fn nearest_away(self) -> ValueResult<Self>;
 
     // Saturating arithmetic.
     fn uadd_sat(self, other: Self) -> ValueResult<Self>;
@@ -783,6 +784,13 @@ impl DataValueExt for DataValue {
             return Ok(f16_unop(*a, f32::round_ties_even));
         }
         unary_match!(round_ties_even(&self); [F32, F64])
+    }
+
+    fn nearest_away(self) -> ValueResult<Self> {
+        if let DataValue::F16(a) = &self {
+            return Ok(f16_unop(*a, f32::round));
+        }
+        unary_match!(round(&self); [F32, F64])
     }
 
     fn sadd_sat(self, other: Self) -> ValueResult<Self> {

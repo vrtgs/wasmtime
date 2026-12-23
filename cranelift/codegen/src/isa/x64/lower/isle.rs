@@ -996,6 +996,10 @@ impl Context for IsleContext<'_, '_, MInst, X64Backend> {
         GprMem64::unwrap_new(RegMem::reg(r.to_reg().to_reg()))
     }
     #[inline]
+    fn writable_xmm_to_xmm_mem_64(&mut self, r: WritableXmm) -> XmmMem64 {
+        XmmMem64::unwrap_new(RegMem::reg(r.to_reg().to_reg()))
+    }
+    #[inline]
     fn writable_xmm_to_xmm_mem_128(&mut self, r: WritableXmm) -> XmmMem128 {
         XmmMem128::unwrap_new(RegMem::reg(r.to_reg().to_reg()))
     }

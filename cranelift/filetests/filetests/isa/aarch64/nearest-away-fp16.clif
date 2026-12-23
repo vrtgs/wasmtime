@@ -1,0 +1,163 @@
+test compile precise-output
+target aarch64 has_fp16
+
+function %f16_ceil(f16) -> f16 {
+block0(v0: f16):
+    v1 = ceil v0
+    return v1
+}
+
+; VCode:
+; block0:
+;   frintp h0, h0
+;   ret
+;
+; Disassembled:
+; block0: ; offset 0x0
+;   frintp h0, h0
+;   ret
+
+function %f16_floor(f16) -> f16 {
+block0(v0: f16):
+    v1 = floor v0
+    return v1
+}
+
+; VCode:
+; block0:
+;   frintm h0, h0
+;   ret
+;
+; Disassembled:
+; block0: ; offset 0x0
+;   frintm h0, h0
+;   ret
+
+function %f16_trunc(f16) -> f16 {
+block0(v0: f16):
+    v1 = trunc v0
+    return v1
+}
+
+; VCode:
+; block0:
+;   frintz h0, h0
+;   ret
+;
+; Disassembled:
+; block0: ; offset 0x0
+;   frintz h0, h0
+;   ret
+
+function %f16_nearest(f16) -> f16 {
+block0(v0: f16):
+    v1 = nearest v0
+    return v1
+}
+
+; VCode:
+; block0:
+;   frintn h0, h0
+;   ret
+;
+; Disassembled:
+; block0: ; offset 0x0
+;   frintn h0, h0
+;   ret
+
+function %f16_nearest_away(f16) -> f16 {
+block0(v0: f16):
+    v1 = nearest_away v0
+    return v1
+}
+
+; VCode:
+; block0:
+;   frinta h0, h0
+;   ret
+;
+; Disassembled:
+; block0: ; offset 0x0
+;   frinta h0, h0
+;   ret
+
+function %f16x8_ceil(f16x8) -> f16x8 {
+block0(v0: f16x8):
+    v1 = ceil v0
+    return v1
+}
+
+; VCode:
+; block0:
+;   frintp v0.8h, v0.8h
+;   ret
+;
+; Disassembled:
+; block0: ; offset 0x0
+;   frintp v0.8h, v0.8h
+;   ret
+
+function %f16x8_floor(f16x8) -> f16x8 {
+block0(v0: f16x8):
+    v1 = floor v0
+    return v1
+}
+
+; VCode:
+; block0:
+;   frintm v0.8h, v0.8h
+;   ret
+;
+; Disassembled:
+; block0: ; offset 0x0
+;   frintm v0.8h, v0.8h
+;   ret
+
+function %f16x8_trunc(f16x8) -> f16x8 {
+block0(v0: f16x8):
+    v1 = trunc v0
+    return v1
+}
+
+; VCode:
+; block0:
+;   frintz v0.8h, v0.8h
+;   ret
+;
+; Disassembled:
+; block0: ; offset 0x0
+;   frintz v0.8h, v0.8h
+;   ret
+
+function %f16x8_nearest(f16x8) -> f16x8 {
+block0(v0: f16x8):
+    v1 = nearest v0
+    return v1
+}
+
+; VCode:
+; block0:
+;   frintn v0.8h, v0.8h
+;   ret
+;
+; Disassembled:
+; block0: ; offset 0x0
+;   frintn v0.8h, v0.8h
+;   ret
+
+function %f16x8_nearest_away(f16x8) -> f16x8 {
+block0(v0: f16x8):
+    v1 = nearest_away v0
+    return v1
+}
+
+; VCode:
+; block0:
+;   frinta v0.8h, v0.8h
+;   ret
+;
+; Disassembled:
+; block0: ; offset 0x0
+;   frinta v0.8h, v0.8h
+;   ret
+

@@ -1861,14 +1861,21 @@
 ;; nearest, and for 32- or 64-bit FP values.
 (type FpuRoundMode
   (enum
+    (Minus16)
     (Minus32)
     (Minus64)
+    (Plus16)
     (Plus32)
     (Plus64)
+    (Zero16)
     (Zero32)
     (Zero64)
+    (Nearest16)
     (Nearest32)
     (Nearest64)
+    (Away16)
+    (Away32)
+    (Away64)
 ))
 
 ;; Type of vector element extensions.
@@ -2033,6 +2040,8 @@
     (Ucvtf)
     ;; Floating point round to integral, rounding towards nearest
     (Frintn)
+    ;; Floating point round to integral, rounding towards nearest with ties away from zero
+    (Frinta)
     ;; Floating point round to integral, rounding towards zero
     (Frintz)
     ;; Floating point round to integral, rounding towards minus infinity

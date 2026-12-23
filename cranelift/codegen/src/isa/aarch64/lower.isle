@@ -713,10 +713,39 @@
 (rule (lower (fdemote $F32 x @ (value_type $F64)))
       (fpu_rr (FPUOp1.Cvt64To32) x (ScalarSize.Size64)))
 
+;;;; Helpers for `f16`/`f16x8` rounding ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+
+(decl f16_round (FpuRoundMode FpuRoundMode Reg) Reg)
+(rule 1 (f16_round mode16 _ x)
+      (if-let true (use_fp16))
+      (fpu_round mode16 x))
+(rule 0 (f16_round _ mode32 x)
+      (vec_rr_narrow_low (VecRRNarrowOp.Fcvtn)
+                         (fpu_round mode32 (vec_rr_long (VecRRLongOp.Fcvtl16) x false))
+                         (ScalarSize.Size16)))
+
+(decl f16x8_round (VecMisc2 Reg) Reg)
+(rule 1 (f16x8_round op x)
+      (if-let true (use_fp16))
+      (vec_misc op x (VectorSize.Size16x8)))
+(rule 0 (f16x8_round op x)
+      (let ((lo Reg (vec_misc op (vec_rr_long (VecRRLongOp.Fcvtl16) x false) (VectorSize.Size32x4)))
+            (hi Reg (vec_misc op (vec_rr_long (VecRRLongOp.Fcvtl16) x true) (VectorSize.Size32x4))))
+        (vec_rr_narrow_high (VecRRNarrowOp.Fcvtn)
+                            (vec_rr_narrow_low (VecRRNarrowOp.Fcvtn) lo (ScalarSize.Size16))
+                            hi
+                            (ScalarSize.Size16))))
+
 ;;;; Rules for `ceil` ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 
 (rule -1 (lower (ceil ty @ (multi_lane _ _) x))
       (vec_misc (VecMisc2.Frintp) x (vector_size ty)))
+
+(rule (lower (ceil $F16X8 x))
+      (f16x8_round (VecMisc2.Frintp) x))
+
+(rule (lower (ceil $F16 x))
+      (f16_round (FpuRoundMode.Plus16) (FpuRoundMode.Plus32) x))
 
 (rule (lower (ceil $F32 x))
       (fpu_round (FpuRoundMode.Plus32) x))
@@ -729,6 +758,12 @@
 (rule -1 (lower (floor ty @ (multi_lane _ _) x))
       (vec_misc (VecMisc2.Frintm) x (vector_size ty)))
 
+(rule (lower (floor $F16X8 x))
+      (f16x8_round (VecMisc2.Frintm) x))
+
+(rule (lower (floor $F16 x))
+      (f16_round (FpuRoundMode.Minus16) (FpuRoundMode.Minus32) x))
+
 (rule (lower (floor $F32 x))
       (fpu_round (FpuRoundMode.Minus32) x))
 
@@ -739,6 +774,12 @@
 
 (rule -1 (lower (trunc ty @ (multi_lane _ _) x))
       (vec_misc (VecMisc2.Frintz) x (vector_size ty)))
+
+(rule (lower (trunc $F16X8 x))
+      (f16x8_round (VecMisc2.Frintz) x))
+
+(rule (lower (trunc $F16 x))
+      (f16_round (FpuRoundMode.Zero16) (FpuRoundMode.Zero32) x))
 
 (rule (lower (trunc $F32 x))
       (fpu_round (FpuRoundMode.Zero32) x))
@@ -751,11 +792,34 @@
 (rule -1 (lower (nearest ty @ (multi_lane _ _) x))
       (vec_misc (VecMisc2.Frintn) x (vector_size ty)))
 
+(rule (lower (nearest $F16X8 x))
+      (f16x8_round (VecMisc2.Frintn) x))
+
+(rule (lower (nearest $F16 x))
+      (f16_round (FpuRoundMode.Nearest16) (FpuRoundMode.Nearest32) x))
+
 (rule (lower (nearest $F32 x))
       (fpu_round (FpuRoundMode.Nearest32) x))
 
 (rule (lower (nearest $F64 x))
       (fpu_round (FpuRoundMode.Nearest64) x))
+
+;;;; Rules for `nearest_away` ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+
+(rule -1 (lower (nearest_away ty @ (multi_lane _ _) x))
+      (vec_misc (VecMisc2.Frinta) x (vector_size ty)))
+
+(rule (lower (nearest_away $F16X8 x))
+      (f16x8_round (VecMisc2.Frinta) x))
+
+(rule (lower (nearest_away $F16 x))
+      (f16_round (FpuRoundMode.Away16) (FpuRoundMode.Away32) x))
+
+(rule (lower (nearest_away $F32 x))
+      (fpu_round (FpuRoundMode.Away32) x))
+
+(rule (lower (nearest_away $F64 x))
+      (fpu_round (FpuRoundMode.Away64) x))
 
 ;;;; Rules for `fma` ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 (attr rule fma (tag vector))

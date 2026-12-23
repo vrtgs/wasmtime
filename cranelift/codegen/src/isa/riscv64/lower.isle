@@ -2990,6 +2990,13 @@
 (rule 1 (lower (nearest (ty_supported_vec ty) x))
   (gen_vec_round x (FRM.RNE) ty))
 
+;;;;;  Rules for `nearest_away`;;;;;;;;;
+(rule 0 (lower (nearest_away (ty_supported_float_full ty) x))
+  (gen_float_round (FRM.RMM) x ty))
+
+(rule 1 (lower (nearest_away (ty_supported_vec ty) x))
+  (gen_vec_round x (FRM.RMM) ty))
+
 
 ;;;;;  Rules for `select_spectre_guard`;;;;;;;;;
 

@@ -1,0 +1,211 @@
+test compile precise-output
+target aarch64
+
+function %nearest_away_f16(f16) -> f16 {
+block0(v0: f16):
+    v1 = nearest_away v0
+    return v1
+}
+
+; VCode:
+; block0:
+;   fcvtl v2.4s, v0.4h
+;   frinta s4, s2
+;   fcvtn v0.4h, v4.4s
+;   ret
+;
+; Disassembled:
+; block0: ; offset 0x0
+;   fcvtl v2.4s, v0.4h
+;   frinta s4, s2
+;   fcvtn v0.4h, v4.4s
+;   ret
+
+function %nearest_away_f32(f32) -> f32 {
+block0(v0: f32):
+    v1 = nearest_away v0
+    return v1
+}
+
+; VCode:
+; block0:
+;   frinta s0, s0
+;   ret
+;
+; Disassembled:
+; block0: ; offset 0x0
+;   frinta s0, s0
+;   ret
+
+function %nearest_away_f64(f64) -> f64 {
+block0(v0: f64):
+    v1 = nearest_away v0
+    return v1
+}
+
+; VCode:
+; block0:
+;   frinta d0, d0
+;   ret
+;
+; Disassembled:
+; block0: ; offset 0x0
+;   frinta d0, d0
+;   ret
+
+function %nearest_away_f16x8(f16x8) -> f16x8 {
+block0(v0: f16x8):
+    v1 = nearest_away v0
+    return v1
+}
+
+; VCode:
+; block0:
+;   fcvtl v2.4s, v0.4h
+;   frinta v4.4s, v2.4s
+;   fcvtl2 v6.4s, v0.8h
+;   frinta v16.4s, v6.4s
+;   fcvtn v0.4h, v4.4s
+;   fcvtn2 v0.8h, v0.8h, v16.4s
+;   ret
+;
+; Disassembled:
+; block0: ; offset 0x0
+;   fcvtl v2.4s, v0.4h
+;   frinta v4.4s, v2.4s
+;   fcvtl2 v6.4s, v0.8h
+;   frinta v16.4s, v6.4s
+;   fcvtn v0.4h, v4.4s
+;   fcvtn2 v0.8h, v16.4s
+;   ret
+
+function %nearest_away_f32x4(f32x4) -> f32x4 {
+block0(v0: f32x4):
+    v1 = nearest_away v0
+    return v1
+}
+
+; VCode:
+; block0:
+;   frinta v0.4s, v0.4s
+;   ret
+;
+; Disassembled:
+; block0: ; offset 0x0
+;   frinta v0.4s, v0.4s
+;   ret
+
+function %nearest_away_f64x2(f64x2) -> f64x2 {
+block0(v0: f64x2):
+    v1 = nearest_away v0
+    return v1
+}
+
+; VCode:
+; block0:
+;   frinta v0.2d, v0.2d
+;   ret
+;
+; Disassembled:
+; block0: ; offset 0x0
+;   frinta v0.2d, v0.2d
+;   ret
+
+function %f16_ceil(f16) -> f16 {
+block0(v0: f16):
+    v1 = ceil v0
+    return v1
+}
+
+; VCode:
+; block0:
+;   fcvtl v2.4s, v0.4h
+;   frintp s4, s2
+;   fcvtn v0.4h, v4.4s
+;   ret
+;
+; Disassembled:
+; block0: ; offset 0x0
+;   fcvtl v2.4s, v0.4h
+;   frintp s4, s2
+;   fcvtn v0.4h, v4.4s
+;   ret
+
+function %f16x8_floor(f16x8) -> f16x8 {
+block0(v0: f16x8):
+    v1 = floor v0
+    return v1
+}
+
+; VCode:
+; block0:
+;   fcvtl v2.4s, v0.4h
+;   frintm v4.4s, v2.4s
+;   fcvtl2 v6.4s, v0.8h
+;   frintm v16.4s, v6.4s
+;   fcvtn v0.4h, v4.4s
+;   fcvtn2 v0.8h, v0.8h, v16.4s
+;   ret
+;
+; Disassembled:
+; block0: ; offset 0x0
+;   fcvtl v2.4s, v0.4h
+;   frintm v4.4s, v2.4s
+;   fcvtl2 v6.4s, v0.8h
+;   frintm v16.4s, v6.4s
+;   fcvtn v0.4h, v4.4s
+;   fcvtn2 v0.8h, v16.4s
+;   ret
+
+function %f16x8_trunc(f16x8) -> f16x8 {
+block0(v0: f16x8):
+    v1 = trunc v0
+    return v1
+}
+
+; VCode:
+; block0:
+;   fcvtl v2.4s, v0.4h
+;   frintz v4.4s, v2.4s
+;   fcvtl2 v6.4s, v0.8h
+;   frintz v16.4s, v6.4s
+;   fcvtn v0.4h, v4.4s
+;   fcvtn2 v0.8h, v0.8h, v16.4s
+;   ret
+;
+; Disassembled:
+; block0: ; offset 0x0
+;   fcvtl v2.4s, v0.4h
+;   frintz v4.4s, v2.4s
+;   fcvtl2 v6.4s, v0.8h
+;   frintz v16.4s, v6.4s
+;   fcvtn v0.4h, v4.4s
+;   fcvtn2 v0.8h, v16.4s
+;   ret
+
+function %f16x8_nearest(f16x8) -> f16x8 {
+block0(v0: f16x8):
+    v1 = nearest v0
+    return v1
+}
+
+; VCode:
+; block0:
+;   fcvtl v2.4s, v0.4h
+;   frintn v4.4s, v2.4s
+;   fcvtl2 v6.4s, v0.8h
+;   frintn v16.4s, v6.4s
+;   fcvtn v0.4h, v4.4s
+;   fcvtn2 v0.8h, v0.8h, v16.4s
+;   ret
+;
+; Disassembled:
+; block0: ; offset 0x0
+;   fcvtl v2.4s, v0.4h
+;   frintn v4.4s, v2.4s
+;   fcvtl2 v6.4s, v0.8h
+;   frintn v16.4s, v6.4s
+;   fcvtn v0.4h, v4.4s
+;   fcvtn2 v0.8h, v16.4s
+;   ret
+

@@ -1,0 +1,187 @@
+test interpret
+test run
+target aarch64
+target aarch64 has_fp16
+target s390x
+target x86_64
+target x86_64 sse41
+target x86_64 has_sse41 has_avx has_f16c
+target x86_64 has_sse41 has_avx has_f16c has_avx512f has_avx512vl
+target riscv64 has_v has_zfh has_zvfh
+
+function %nearest_away_f32(f32) -> f32 {
+block0(v0: f32):
+    v1 = nearest_away v0
+    return v1
+}
+; run: %nearest_away_f32(0x0.0) == 0x0.0
+; run: %nearest_away_f32(-0x0.0) == -0x0.0
+; run: %nearest_away_f32(0x0.8p0) == 0x1.0p0
+; run: %nearest_away_f32(-0x0.8p0) == -0x1.0p0
+; run: %nearest_away_f32(0x1.8p0) == 0x2.0p0
+; run: %nearest_away_f32(-0x1.8p0) == -0x2.0p0
+; run: %nearest_away_f32(0x2.8p0) == 0x3.0p0
+; run: %nearest_away_f32(-0x2.8p0) == -0x3.0p0
+; run: %nearest_away_f32(0x0.4p0) == 0x0.0
+; run: %nearest_away_f32(-0x0.4p0) == -0x0.0
+; run: %nearest_away_f32(0x1.fffffep-2) == 0x0.0
+; run: %nearest_away_f32(-0x1.fffffep-2) == -0x0.0
+; run: %nearest_away_f32(0x1.0p22) == 0x1.0p22
+; run: %nearest_away_f32(0x1.000002p22) == 0x1.000004p22
+; run: %nearest_away_f32(Inf) == Inf
+; run: %nearest_away_f32(-Inf) == -Inf
+; run: %nearest_away_f32(NaN) == NaN
+
+function %nearest_away_f64(f64) -> f64 {
+block0(v0: f64):
+    v1 = nearest_away v0
+    return v1
+}
+; run: %nearest_away_f64(0x0.0) == 0x0.0
+; run: %nearest_away_f64(-0x0.0) == -0x0.0
+; run: %nearest_away_f64(0x0.8p0) == 0x1.0p0
+; run: %nearest_away_f64(-0x0.8p0) == -0x1.0p0
+; run: %nearest_away_f64(0x1.8p0) == 0x2.0p0
+; run: %nearest_away_f64(-0x1.8p0) == -0x2.0p0
+; run: %nearest_away_f64(0x2.8p0) == 0x3.0p0
+; run: %nearest_away_f64(-0x2.8p0) == -0x3.0p0
+; run: %nearest_away_f64(-0x0.4p0) == -0x0.0
+; run: %nearest_away_f64(0x1.fffffffffffffp-2) == 0x0.0
+; run: %nearest_away_f64(Inf) == Inf
+; run: %nearest_away_f64(-Inf) == -Inf
+; run: %nearest_away_f64(NaN) == NaN
+
+function %nearest_away_f32x4(f32x4) -> f32x4 {
+block0(v0: f32x4):
+    v1 = nearest_away v0
+    return v1
+}
+; run: %nearest_away_f32x4([0x0.8p0 -0x0.8p0 0x2.8p0 -0x0.4p0]) == [0x1.0p0 -0x1.0p0 0x3.0p0 -0x0.0]
+; run: %nearest_away_f32x4([0x1.fffffep-2 -0x1.fffffep-2 Inf -Inf]) == [0x0.0 -0x0.0 Inf -Inf]
+
+function %nearest_away_f64x2(f64x2) -> f64x2 {
+block0(v0: f64x2):
+    v1 = nearest_away v0
+    return v1
+}
+; run: %nearest_away_f64x2([0x0.8p0 -0x2.8p0]) == [0x1.0p0 -0x3.0p0]
+; run: %nearest_away_f64x2([-0x0.4p0 0x1.fffffffffffffp-2]) == [-0x0.0 0x0.0]
+
+function %f16_ceil(f16) -> f16 {
+block0(v0: f16):
+    v1 = ceil v0
+    return v1
+}
+; run: %f16_ceil(0x0.8p0) == 0x1.0p0
+; run: %f16_ceil(-0x0.8p0) == -0x0.0
+; run: %f16_ceil(0x1.8p0) == 0x2.0p0
+; run: %f16_ceil(-0x1.8p0) == -0x1.0p0
+; run: %f16_ceil(0x0.004p-14) == 0x1.0p0
+; run: %f16_ceil(-0x0.004p-14) == -0x0.0
+; run: %f16_ceil(Inf) == Inf
+; run: %f16_ceil(-Inf) == -Inf
+
+function %f16_floor(f16) -> f16 {
+block0(v0: f16):
+    v1 = floor v0
+    return v1
+}
+; run: %f16_floor(0x0.8p0) == 0x0.0
+; run: %f16_floor(-0x0.8p0) == -0x1.0p0
+; run: %f16_floor(0x1.8p0) == 0x1.0p0
+; run: %f16_floor(-0x1.8p0) == -0x2.0p0
+; run: %f16_floor(0x0.004p-14) == 0x0.0
+; run: %f16_floor(-0x0.004p-14) == -0x1.0p0
+; run: %f16_floor(Inf) == Inf
+; run: %f16_floor(-Inf) == -Inf
+
+function %f16_trunc(f16) -> f16 {
+block0(v0: f16):
+    v1 = trunc v0
+    return v1
+}
+; run: %f16_trunc(0x0.8p0) == 0x0.0
+; run: %f16_trunc(-0x0.8p0) == -0x0.0
+; run: %f16_trunc(0x1.8p0) == 0x1.0p0
+; run: %f16_trunc(-0x1.8p0) == -0x1.0p0
+; run: %f16_trunc(0x0.004p-14) == 0x0.0
+; run: %f16_trunc(-0x0.004p-14) == -0x0.0
+; run: %f16_trunc(Inf) == Inf
+; run: %f16_trunc(-Inf) == -Inf
+
+function %f16_nearest(f16) -> f16 {
+block0(v0: f16):
+    v1 = nearest v0
+    return v1
+}
+; run: %f16_nearest(0x0.8p0) == 0x0.0
+; run: %f16_nearest(-0x0.8p0) == -0x0.0
+; run: %f16_nearest(0x1.8p0) == 0x2.0p0
+; run: %f16_nearest(-0x1.8p0) == -0x2.0p0
+; run: %f16_nearest(0x0.004p-14) == 0x0.0
+; run: %f16_nearest(-0x0.004p-14) == -0x0.0
+; run: %f16_nearest(Inf) == Inf
+; run: %f16_nearest(-Inf) == -Inf
+
+function %f16_nearest_away(f16) -> f16 {
+block0(v0: f16):
+    v1 = nearest_away v0
+    return v1
+}
+; run: %f16_nearest_away(0x0.8p0) == 0x1.0p0
+; run: %f16_nearest_away(-0x0.8p0) == -0x1.0p0
+; run: %f16_nearest_away(0x1.8p0) == 0x2.0p0
+; run: %f16_nearest_away(-0x1.8p0) == -0x2.0p0
+; run: %f16_nearest_away(0x0.004p-14) == 0x0.0
+; run: %f16_nearest_away(-0x0.004p-14) == -0x0.0
+; run: %f16_nearest_away(Inf) == Inf
+; run: %f16_nearest_away(-Inf) == -Inf
+
+function %f16x8_nearest_away(f16x8) -> f16x8 {
+block0(v0: f16x8):
+    v1 = nearest_away v0
+    return v1
+}
+; run: %f16x8_nearest_away([0x0.8p0 -0x0.8p0 0x1.8p0 -0x2.8p0 0x0.004p-14 -0x0.004p-14 Inf -Inf]) == [0x1.0p0 -0x1.0p0 0x2.0p0 -0x3.0p0 0x0.0 -0x0.0 Inf -Inf]
+
+function %f16x8_ceil(f16x8) -> f16x8 {
+block0(v0: f16x8):
+    v1 = ceil v0
+    return v1
+}
+; run: %f16x8_ceil([0x0.8p0 -0x0.8p0 0x1.8p0 -0x2.8p0 0x0.004p-14 -0x0.004p-14 Inf -Inf]) == [0x1.0p0 -0x0.0 0x2.0p0 -0x2.0p0 0x1.0p0 -0x0.0 Inf -Inf]
+
+function %f16x8_floor(f16x8) -> f16x8 {
+block0(v0: f16x8):
+    v1 = floor v0
+    return v1
+}
+; run: %f16x8_floor([0x0.8p0 -0x0.8p0 0x1.8p0 -0x2.8p0 0x0.004p-14 -0x0.004p-14 Inf -Inf]) == [0x0.0 -0x1.0p0 0x1.0p0 -0x3.0p0 0x0.0 -0x1.0p0 Inf -Inf]
+
+function %f16x8_trunc(f16x8) -> f16x8 {
+block0(v0: f16x8):
+    v1 = trunc v0
+    return v1
+}
+; run: %f16x8_trunc([0x0.8p0 -0x0.8p0 0x1.8p0 -0x2.8p0 0x0.004p-14 -0x0.004p-14 Inf -Inf]) == [0x0.0 -0x0.0 0x1.0p0 -0x2.0p0 0x0.0 -0x0.0 Inf -Inf]
+
+function %f16x8_nearest(f16x8) -> f16x8 {
+block0(v0: f16x8):
+    v1 = nearest v0
+    return v1
+}
+; run: %f16x8_nearest([0x0.8p0 -0x0.8p0 0x1.8p0 -0x2.8p0 0x0.004p-14 -0x0.004p-14 Inf -Inf]) == [0x0.0 -0x0.0 0x2.0p0 -0x2.0p0 0x0.0 -0x0.0 Inf -Inf]
+
+function %fcopysign_f32x4(f32x4, f32x4) -> f32x4 {
+block0(v0: f32x4, v1: f32x4):
+    v2 = fcopysign v0, v1
+    return v2
+}
+; run: %fcopysign_f32x4([0x1.0p0 -0x2.0p0 0x0.0 -0x0.0], [-0x1.0p0 0x1.0p0 -0x1.0p0 0x1.0p0]) == [-0x1.0p0 0x2.0p0 -0x0.0 0x0.0]
+
+function %fcopysign_f64x2(f64x2, f64x2) -> f64x2 {
+block0(v0: f64x2, v1: f64x2):
+    v2 = fcopysign v0, v1
+    return v2
+}
+; run: %fcopysign_f64x2([0x1.0p0 -0x2.0p0], [-0x1.0p0 0x1.0p0]) == [-0x1.0p0 0x2.0p0]

@@ -1,0 +1,233 @@
+test compile precise-output
+target x86_64 has_sse41 has_avx has_f16c
+
+function %f16_ceil(f16) -> f16 {
+block0(v0: f16):
+    v1 = ceil v0
+    return v1
+}
+
+; VCode:
+;   push rbp
+;   mov rbp, rsp
+; block0:
+;   vcvtph2ps xmm2, xmm0
+;   uninit  xmm4
+;   vxorps xmm6, xmm4, xmm4
+;   vroundss xmm0, xmm6, xmm2, 0x2
+;   vcvtps2ph xmm0, xmm0, 0x0
+;   mov rsp, rbp
+;   pop rbp
+;   ret
+;
+; Disassembled:
+; block0: ; offset 0x0
+;   pushq %rbp
+;   movq %rsp, %rbp
+; block1: ; offset 0x4
+;   vcvtph2ps %xmm0, %xmm2
+;   vxorps %xmm4, %xmm4, %xmm6
+;   vroundss $2, %xmm2, %xmm6, %xmm0
+;   vcvtps2ph $0, %xmm0, %xmm0
+;   movq %rbp, %rsp
+;   popq %rbp
+;   retq
+
+function %f16_nearest_away(f16) -> f16 {
+block0(v0: f16):
+    v1 = nearest_away v0
+    return v1
+}
+
+; VCode:
+;   push rbp
+;   mov rbp, rsp
+; block0:
+;   vcvtph2ps xmm2, xmm0
+;   uninit  xmm4
+;   vxorps xmm6, xmm4, xmm4
+;   vroundss xmm0, xmm6, xmm2, 0x3
+;   vsubss xmm3, xmm2, xmm0
+;   mov eax, 0x80000000
+;   vmovd xmm1, eax
+;   vandnps xmm3, xmm1, xmm3
+;   mov eax, 0x3f000000
+;   vmovd xmm4, eax
+;   mov eax, 0x3f800000
+;   vmovd xmm5, eax
+;   vcmpss xmm3, xmm4, xmm3, 0x2
+;   vandps xmm3, xmm3, xmm5
+;   vandps xmm1, xmm1, xmm2
+;   vorps xmm1, xmm3, xmm1
+;   vaddss xmm0, xmm0, xmm1
+;   vcvtps2ph xmm0, xmm0, 0x0
+;   mov rsp, rbp
+;   pop rbp
+;   ret
+;
+; Disassembled:
+; block0: ; offset 0x0
+;   pushq %rbp
+;   movq %rsp, %rbp
+; block1: ; offset 0x4
+;   vcvtph2ps %xmm0, %xmm2
+;   vxorps %xmm4, %xmm4, %xmm6
+;   vroundss $3, %xmm2, %xmm6, %xmm0
+;   vsubss %xmm0, %xmm2, %xmm3
+;   movl $0x80000000, %eax
+;   vmovd %eax, %xmm1
+;   vandnps %xmm3, %xmm1, %xmm3
+;   movl $0x3f000000, %eax
+;   vmovd %eax, %xmm4
+;   movl $0x3f800000, %eax
+;   vmovd %eax, %xmm5
+;   vcmpless %xmm3, %xmm4, %xmm3
+;   vandps %xmm5, %xmm3, %xmm3
+;   vandps %xmm2, %xmm1, %xmm1
+;   vorps %xmm1, %xmm3, %xmm1
+;   vaddss %xmm1, %xmm0, %xmm0
+;   vcvtps2ph $0, %xmm0, %xmm0
+;   movq %rbp, %rsp
+;   popq %rbp
+;   retq
+
+function %f16x8_ceil(f16x8) -> f16x8 {
+block0(v0: f16x8):
+    v1 = ceil v0
+    return v1
+}
+
+; VCode:
+;   push rbp
+;   mov rbp, rsp
+; block0:
+;   vcvtph2ps xmm2, xmm0
+;   vroundps xmm4, xmm2, 0x2
+;   vcvtps2ph xmm6, xmm4, 0x0
+;   vpsrldq xmm0, xmm0, 0x8
+;   vcvtph2ps xmm0, xmm0
+;   vroundps xmm0, xmm0, 0x2
+;   vcvtps2ph xmm0, xmm0, 0x0
+;   vpunpcklqdq xmm0, xmm6, xmm0
+;   mov rsp, rbp
+;   pop rbp
+;   ret
+;
+; Disassembled:
+; block0: ; offset 0x0
+;   pushq %rbp
+;   movq %rsp, %rbp
+; block1: ; offset 0x4
+;   vcvtph2ps %xmm0, %xmm2
+;   vroundps $2, %xmm2, %xmm4
+;   vcvtps2ph $0, %xmm4, %xmm6
+;   vpsrldq $8, %xmm0, %xmm0
+;   vcvtph2ps %xmm0, %xmm0
+;   vroundps $2, %xmm0, %xmm0
+;   vcvtps2ph $0, %xmm0, %xmm0
+;   vpunpcklqdq %xmm0, %xmm6, %xmm0
+;   movq %rbp, %rsp
+;   popq %rbp
+;   retq
+
+function %f16x8_nearest_away(f16x8) -> f16x8 {
+block0(v0: f16x8):
+    v1 = nearest_away v0
+    return v1
+}
+
+; VCode:
+;   push rbp
+;   mov rbp, rsp
+; block0:
+;   vcvtph2ps xmm2, xmm0
+;   vroundps xmm4, xmm2, 0x3
+;   vsubps xmm6, xmm2, xmm4
+;   uninit  xmm1
+;   vpcmpeqd xmm1, xmm1, xmm1
+;   vpslld xmm1, xmm1, 0x1f
+;   vandnps xmm3, xmm1, xmm6
+;   mov eax, 0x3f000000
+;   vmovd xmm5, eax
+;   vpshufd xmm5, xmm5, 0x0
+;   mov eax, 0x3f800000
+;   vmovd xmm6, eax
+;   vpshufd xmm6, xmm6, 0x0
+;   vcmpps xmm3, xmm5, xmm3, 0x2
+;   vandps xmm3, xmm3, xmm6
+;   vandps xmm1, xmm1, xmm2
+;   vorps xmm1, xmm3, xmm1
+;   vaddps xmm1, xmm4, xmm1
+;   vcvtps2ph xmm1, xmm1, 0x0
+;   vpsrldq xmm0, xmm0, 0x8
+;   vcvtph2ps xmm2, xmm0
+;   vroundps xmm0, xmm2, 0x3
+;   vsubps xmm4, xmm2, xmm0
+;   uninit  xmm3
+;   vpcmpeqd xmm3, xmm3, xmm3
+;   vpslld xmm3, xmm3, 0x1f
+;   vandnps xmm4, xmm3, xmm4
+;   mov eax, 0x3f000000
+;   vmovd xmm5, eax
+;   vpshufd xmm5, xmm5, 0x0
+;   mov eax, 0x3f800000
+;   vmovd xmm6, eax
+;   vpshufd xmm6, xmm6, 0x0
+;   vcmpps xmm5, xmm5, xmm4, 0x2
+;   vandps xmm7, xmm5, xmm6
+;   vandps xmm2, xmm3, xmm2
+;   vorps xmm2, xmm7, xmm2
+;   vaddps xmm0, xmm0, xmm2
+;   vcvtps2ph xmm0, xmm0, 0x0
+;   vpunpcklqdq xmm0, xmm1, xmm0
+;   mov rsp, rbp
+;   pop rbp
+;   ret
+;
+; Disassembled:
+; block0: ; offset 0x0
+;   pushq %rbp
+;   movq %rsp, %rbp
+; block1: ; offset 0x4
+;   vcvtph2ps %xmm0, %xmm2
+;   vroundps $3, %xmm2, %xmm4
+;   vsubps %xmm4, %xmm2, %xmm6
+;   vpcmpeqd %xmm1, %xmm1, %xmm1
+;   vpslld $0x1f, %xmm1, %xmm1
+;   vandnps %xmm6, %xmm1, %xmm3
+;   movl $0x3f000000, %eax
+;   vmovd %eax, %xmm5
+;   vpshufd $0, %xmm5, %xmm5
+;   movl $0x3f800000, %eax
+;   vmovd %eax, %xmm6
+;   vpshufd $0, %xmm6, %xmm6
+;   vcmpleps %xmm3, %xmm5, %xmm3
+;   vandps %xmm6, %xmm3, %xmm3
+;   vandps %xmm2, %xmm1, %xmm1
+;   vorps %xmm1, %xmm3, %xmm1
+;   vaddps %xmm1, %xmm4, %xmm1
+;   vcvtps2ph $0, %xmm1, %xmm1
+;   vpsrldq $8, %xmm0, %xmm0
+;   vcvtph2ps %xmm0, %xmm2
+;   vroundps $3, %xmm2, %xmm0
+;   vsubps %xmm0, %xmm2, %xmm4
+;   vpcmpeqd %xmm3, %xmm3, %xmm3
+;   vpslld $0x1f, %xmm3, %xmm3
+;   vandnps %xmm4, %xmm3, %xmm4
+;   movl $0x3f000000, %eax
+;   vmovd %eax, %xmm5
+;   vpshufd $0, %xmm5, %xmm5
+;   movl $0x3f800000, %eax
+;   vmovd %eax, %xmm6
+;   vpshufd $0, %xmm6, %xmm6
+;   vcmpleps %xmm4, %xmm5, %xmm5
+;   vandps %xmm6, %xmm5, %xmm7
+;   vandps %xmm2, %xmm3, %xmm2
+;   vorps %xmm2, %xmm7, %xmm2
+;   vaddps %xmm2, %xmm0, %xmm0
+;   vcvtps2ph $0, %xmm0, %xmm0
+;   vpunpcklqdq %xmm0, %xmm1, %xmm0
+;   movq %rbp, %rsp
+;   popq %rbp
+;   retq
+
