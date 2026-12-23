@@ -1,0 +1,71 @@
+test compile precise-output
+target x86_64 has_sse41 has_avx has_avx512f has_avx512vl
+
+function %fcopysign_f32x4(f32x4, f32x4) -> f32x4 {
+block0(v0: f32x4, v1: f32x4):
+    v2 = fcopysign v0, v1
+    return v2
+}
+
+; VCode:
+;   push rbp
+;   mov rbp, rsp
+; block0:
+;   movdqa xmm7, xmm0
+;   uninit  xmm3
+;   vpcmpeqd xmm5, xmm3, xmm3
+;   vpslld xmm0, xmm5, 0x1f
+;   movdqa xmm2, xmm7
+;   vpternlogd xmm0, xmm1, xmm2, 0xca
+;   mov rsp, rbp
+;   pop rbp
+;   ret
+;
+; Disassembled:
+; block0: ; offset 0x0
+;   pushq %rbp
+;   movq %rsp, %rbp
+; block1: ; offset 0x4
+;   movdqa %xmm0, %xmm7
+;   vpcmpeqd %xmm3, %xmm3, %xmm5
+;   vpslld $0x1f, %xmm5, %xmm0
+;   movdqa %xmm7, %xmm2
+;   vpternlogd $0xca, %xmm2, %xmm1, %xmm0
+;   movq %rbp, %rsp
+;   popq %rbp
+;   retq
+
+function %fcopysign_f64x2(f64x2, f64x2) -> f64x2 {
+block0(v0: f64x2, v1: f64x2):
+    v2 = fcopysign v0, v1
+    return v2
+}
+
+; VCode:
+;   push rbp
+;   mov rbp, rsp
+; block0:
+;   movdqa xmm7, xmm0
+;   uninit  xmm3
+;   vpcmpeqd xmm5, xmm3, xmm3
+;   vpsllq xmm0, xmm5, 0x3f
+;   movdqa xmm2, xmm7
+;   vpternlogd xmm0, xmm1, xmm2, 0xca
+;   mov rsp, rbp
+;   pop rbp
+;   ret
+;
+; Disassembled:
+; block0: ; offset 0x0
+;   pushq %rbp
+;   movq %rsp, %rbp
+; block1: ; offset 0x4
+;   movdqa %xmm0, %xmm7
+;   vpcmpeqd %xmm3, %xmm3, %xmm5
+;   vpsllq $0x3f, %xmm5, %xmm0
+;   movdqa %xmm7, %xmm2
+;   vpternlogd $0xca, %xmm2, %xmm1, %xmm0
+;   movq %rbp, %rsp
+;   popq %rbp
+;   retq
+

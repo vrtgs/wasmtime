@@ -5093,13 +5093,23 @@
           (x64_andnpd sign_bit a)
           (x64_andpd sign_bit b))))
 
-(rule (lower (fcopysign $F32X4 a @ (value_type $F32X4) b))
+(rule 1 (lower (fcopysign $F32X4 a @ (value_type $F32X4) b))
+      (if-let true (has_avx512vl))
+      (let ((sign_bit Xmm (x64_pslld (vector_all_ones) (xmi_imm 31))))
+        (x64_vpternlogd sign_bit b a 0xca)))
+
+(rule 0 (lower (fcopysign $F32X4 a @ (value_type $F32X4) b))
       (let ((sign_bit Xmm (x64_pslld (vector_all_ones) (xmi_imm 31))))
         (x64_orps
           (x64_andnps sign_bit a)
           (x64_andps sign_bit b))))
 
-(rule (lower (fcopysign $F64X2 a @ (value_type $F64X2) b))
+(rule 1 (lower (fcopysign $F64X2 a @ (value_type $F64X2) b))
+      (if-let true (has_avx512vl))
+      (let ((sign_bit Xmm (x64_psllq (vector_all_ones) (xmi_imm 63))))
+        (x64_vpternlogd sign_bit b a 0xca)))
+
+(rule 0 (lower (fcopysign $F64X2 a @ (value_type $F64X2) b))
       (let ((sign_bit Xmm (x64_psllq (vector_all_ones) (xmi_imm 63))))
         (x64_orpd
           (x64_andnpd sign_bit a)
@@ -5259,9 +5269,12 @@
 (rule (x64_round_f32x4_kind x (X64RoundKind.Zero)) (x64_round_f32x4 x (RoundImm.RoundZero)))
 (rule (x64_round_f32x4_kind x (X64RoundKind.TiesAway)) (x64_round_ties_away_f32x4 x))
 
-;; Single-lane scalar `f16` rounding (operates only in lane 0 with 1 scalar `roundss`).
+;; Single-lane scalar `f16` rounding.
 (decl x64_round_f16 (Xmm X64RoundKind) Xmm)
-(rule (x64_round_f16 x kind)
+(rule 1 (x64_round_f16 x kind)
+      (if-let true (use_f16c))
+      (x64_vcvtps2ph_a (x64_round_f32_kind (x64_vcvtph2ps_a x) kind) 0))
+(rule 0 (x64_round_f16 x kind)
       (let ((zero Xmm (imm $F32 0))
             (mask_u16 Xmm (imm $F32 0x0000ffff))
             (mask_sign16 Xmm (imm $F32 0x00008000))
@@ -5310,7 +5323,12 @@
         (x64_psrad (x64_pslld r16_in_32 (xmi_imm 16)) (xmi_imm 16))))
 
 (decl x64_round_f16x8 (Xmm X64RoundKind) Xmm)
-(rule (x64_round_f16x8 x kind)
+(rule 1 (x64_round_f16x8 x kind)
+      (if-let true (use_f16c))
+      (let ((lo Xmm (x64_vcvtps2ph_a (x64_round_f32x4_kind (x64_vcvtph2ps_a x) kind) 0))
+            (hi Xmm (x64_vcvtps2ph_a (x64_round_f32x4_kind (x64_vcvtph2ps_a (x64_psrldq x 8)) kind) 0)))
+        (x64_punpcklqdq lo hi)))
+(rule 0 (x64_round_f16x8 x kind)
       (let ((all_ones Xmm (vector_all_ones))
             (sign_mask Xmm (x64_psllw all_ones (xmi_imm 15)))
             (abs_mask Xmm (x64_psrlw all_ones (xmi_imm 1)))

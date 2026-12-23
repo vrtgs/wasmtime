@@ -5046,6 +5046,7 @@
 (convert WritableGpr GprMem16 writable_gpr_to_gpr_mem_16)
 (convert WritableGpr GprMem32 writable_gpr_to_gpr_mem_32)
 (convert WritableGpr GprMem64 writable_gpr_to_gpr_mem_64)
+(convert WritableXmm XmmMem64          writable_xmm_to_xmm_mem_64)
 (convert WritableXmm XmmMem128         writable_xmm_to_xmm_mem_128)
 (convert WritableXmm XmmMemAligned128  writable_xmm_to_xmm_mem_aligned_128)
 
@@ -5219,6 +5220,8 @@
 (extern constructor writable_gpr_to_gpr_mem_32 writable_gpr_to_gpr_mem_32)
 (decl writable_gpr_to_gpr_mem_64 (WritableGpr) GprMem64)
 (extern constructor writable_gpr_to_gpr_mem_64 writable_gpr_to_gpr_mem_64)
+(decl writable_xmm_to_xmm_mem_64          (WritableXmm) XmmMem64)
+(extern constructor writable_xmm_to_xmm_mem_64          writable_xmm_to_xmm_mem_64)
 (decl writable_xmm_to_xmm_mem_128         (WritableXmm) XmmMem128)
 (extern constructor writable_xmm_to_xmm_mem_128         writable_xmm_to_xmm_mem_128)
 (decl writable_xmm_to_xmm_mem_aligned_128 (WritableXmm) XmmMemAligned128)

@@ -2256,14 +2256,19 @@ impl Inst {
             }
             &Inst::FpuRound { op, rd, rn } => {
                 let (inst, size) = match op {
+                    FpuRoundMode::Minus16 => ("frintm", ScalarSize::Size16),
                     FpuRoundMode::Minus32 => ("frintm", ScalarSize::Size32),
                     FpuRoundMode::Minus64 => ("frintm", ScalarSize::Size64),
+                    FpuRoundMode::Plus16 => ("frintp", ScalarSize::Size16),
                     FpuRoundMode::Plus32 => ("frintp", ScalarSize::Size32),
                     FpuRoundMode::Plus64 => ("frintp", ScalarSize::Size64),
+                    FpuRoundMode::Zero16 => ("frintz", ScalarSize::Size16),
                     FpuRoundMode::Zero32 => ("frintz", ScalarSize::Size32),
                     FpuRoundMode::Zero64 => ("frintz", ScalarSize::Size64),
+                    FpuRoundMode::Nearest16 => ("frintn", ScalarSize::Size16),
                     FpuRoundMode::Nearest32 => ("frintn", ScalarSize::Size32),
                     FpuRoundMode::Nearest64 => ("frintn", ScalarSize::Size64),
+                    FpuRoundMode::Away16 => ("frinta", ScalarSize::Size16),
                     FpuRoundMode::Away32 => ("frinta", ScalarSize::Size32),
                     FpuRoundMode::Away64 => ("frinta", ScalarSize::Size64),
                 };

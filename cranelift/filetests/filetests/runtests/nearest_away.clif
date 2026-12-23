@@ -1,9 +1,12 @@
 test interpret
 test run
 target aarch64
+target aarch64 has_fp16
 target s390x
 target x86_64
 target x86_64 sse41
+target x86_64 has_sse41 has_avx has_f16c
+target x86_64 has_sse41 has_avx has_f16c has_avx512f has_avx512vl
 target riscv64 has_v has_zfh has_zvfh
 
 function %nearest_away_f32(f32) -> f32 {

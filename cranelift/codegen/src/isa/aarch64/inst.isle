@@ -1861,14 +1861,19 @@
 ;; nearest, and for 32- or 64-bit FP values.
 (type FpuRoundMode
   (enum
+    (Minus16)
     (Minus32)
     (Minus64)
+    (Plus16)
     (Plus32)
     (Plus64)
+    (Zero16)
     (Zero32)
     (Zero64)
+    (Nearest16)
     (Nearest32)
     (Nearest64)
+    (Away16)
     (Away32)
     (Away64)
 ))
